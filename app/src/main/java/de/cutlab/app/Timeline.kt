@@ -313,21 +313,22 @@ private fun ItemBox(
                 .then(if (item.uri != null) Modifier.background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp) else Modifier)
         )
         if (sel) {
-            Handle(Alignment.CenterStart, px, vm, ctx, { itemNow.startMs }) { vm.trimStart(itemNow.kind, itemNow.id, it) }
-            Handle(Alignment.CenterEnd, px, vm, ctx, { itemNow.startMs + itemNow.durMs }) { vm.trimEnd(itemNow.kind, itemNow.id, it) }
+            val hw = minOf(24.dp, (item.durMs * dpPerMs).dp / 2.4f).coerceAtLeast(6.dp)     // kurze Clips: Griffe ueberlappen nicht
+            Handle(Alignment.CenterStart, hw, px, vm, ctx, { itemNow.startMs }) { vm.trimStart(itemNow.kind, itemNow.id, it) }
+            Handle(Alignment.CenterEnd, hw, px, vm, ctx, { itemNow.startMs + itemNow.durMs }) { vm.trimEnd(itemNow.kind, itemNow.id, it) }
         }
     }
 }
 
 @Composable
-private fun BoxScope.Handle(align: Alignment, pxPerMs: Float, vm: EditorViewModel, ctx: android.content.Context, edgeMs: () -> Long, onDeltaMs: (Float) -> Unit) {
+private fun BoxScope.Handle(align: Alignment, width: Dp, pxPerMs: Float, vm: EditorViewModel, ctx: android.content.Context, edgeMs: () -> Long, onDeltaMs: (Float) -> Unit) {
     val px by rememberUpdatedState(pxPerMs)
     val cb by rememberUpdatedState(onDeltaMs)
     val edge by rememberUpdatedState(edgeMs)
     val slop = LocalViewConfiguration.current.touchSlop
     val fineHoldMs = 1500L          // erst nach etwa anderthalb Sekunden Halten kommt der Feinmodus (Zoom)
     Box(
-        Modifier.align(align).width(24.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.9f)),
+        Modifier.align(align).width(width).fillMaxHeight().background(Color.White.copy(alpha = 0.9f)),
         contentAlignment = Alignment.Center
     ) {
         Text(if (align == Alignment.CenterStart) "\u2039" else "\u203A", color = Color(0xFF202020), fontSize = 20.sp)

@@ -84,6 +84,12 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { Updater.startupCheck() }
+    // Waehrend Export / Untertitel-Erzeugung bleibt der Bildschirm an (sonst bricht die Arbeit ab)
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(vm.busy != null) {
+        hostView.keepScreenOn = vm.busy != null
+        onDispose { hostView.keepScreenOn = false }
+    }
     // Beim Verlassen der App Wiedergabe anhalten (sonst laeuft Ton im Hintergrund weiter)
     val lifeOwner = LocalLifecycleOwner.current
     DisposableEffect(lifeOwner) {

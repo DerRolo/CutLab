@@ -1,0 +1,22 @@
+# CutLab – Änderungen
+
+Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.
+
+## Neu in diesem Update
+- **Updates in der App:** Versionsanzeige, „Nach Update suchen“, Hinweis beim Start, Installation direkt aus der App
+- **(i)-Infos** an den wichtigsten Bereichen und „So funktioniert's“ im Menü
+- Menü schmaler, mit Pfeil zum Einklappen
+- Versionsnummern: Releases heißen jetzt „CutLab 1.N“
+- Wiedergabe pausiert, wenn die App in den Hintergrund geht
+- „Rückgängig“ ist ausgegraut, wenn nichts mehr da ist
+- Griffe zum Kürzen überlappen bei sehr kurzen Clips nicht mehr
+- Bildschirm bleibt an, solange exportiert oder erkannt wird
+- Abgebrochene Exporte hinterlassen keine Reste mehr
+- Neue README, Roadmap und Änderungsliste
+
+## Davor (ohne feste Nummern)
+- Menü mit Projektliste, Projektname mit Stift, Lautstärke in dB (auch über 0 dB), Lautstärke pro Spur
+- Untertitel: Whisper mit Wort-Zeitstempeln, Stile, Vorlagen, Liste zum Korrigieren
+- Mehrspur-Timeline mit freier Position, Andocken, neuen Spuren per Ziehen, Überschreiben
+- Feinmodus, Vibration, Vollbild, Endlos-Wiedergabe
+- Export als MP4 in 9:16, 16:9 und 1:1

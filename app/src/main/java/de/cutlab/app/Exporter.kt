@@ -55,6 +55,7 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var frameSource: FrameSource? = null
+    private var outFile: File? = null
 
     /** Muss auf dem Main-Thread aufgerufen werden. onDone(null) = Erfolg, sonst Fehlertext. */
     fun start(p: Project, onProgress: (Float) -> Unit, onDone: (String?) -> Unit) {
@@ -151,6 +152,7 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
         ).build()
 
         val out = File(ctx.cacheDir, "export_${System.currentTimeMillis()}.mp4")
+        outFile = out
         val tf = Transformer.Builder(ctx)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
@@ -215,6 +217,8 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
     fun cancel() {
         running = false
         transformer?.cancel()
+        frameSource?.release()
+        outFile?.delete()
     }
 
     private fun saveToGallery(file: File) {

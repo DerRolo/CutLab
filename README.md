@@ -1,77 +1,117 @@
 # CutLab
 
-Ein einfacher Video-Editor für Android, den man selbst bauen kann. Gedacht für Kurzvideos: schneiden, Text, Bilder, Musik und automatische Untertitel. Ohne Abo und ohne Schnickschnack.
+**Ein einfacher, aber richtiger Video-Editor für Android.** Mehrere Spuren, Untertitel auf Knopfdruck, Export als MP4 – ohne Abo, ohne Wasserzeichen, ohne Konto. Gedacht für Kurzvideos (Reels, Shorts, TikToks), gebaut für den Daumen.
 
-## Installieren
+> Der Anspruch: so schnell wie CapCut, so aufgeräumt wie DaVinci Resolve – aber klein, offline und dein eigener.
 
-1. Auf GitHub im Reiter **Releases** die neueste `CutLab-build-….apk` herunterladen.
-2. Auf dem Handy antippen und die Installation erlauben.
-3. Wer ein Update installieren will, muss die alte Version vorher deinstallieren (dabei gehen die Projekte in der App verloren, exportierte Videos nicht).
+---
 
-Bei jedem Upload auf GitHub baut sich die App automatisch neu und erscheint als neues Release.
+## Was CutLab besonders macht
 
-## Was die App kann
+- **Echte Mehrspur-Timeline** statt bloßer Clip-Reihe: Video, Overlay-Videos, Text, Bilder, Untertitel und Musik liegen auf eigenen, benannten Spuren (Video 1, Video 2 …, Text 1 …, Ton 1 …).
+- **Freie Positionierung:** Clips dürfen Lücken haben und überall liegen, nichts wird zwangsweise nach links geschoben.
+- **Andocken, das man fühlt:** Beim Ziehen rasten Clips sanft an Kanten, am Playhead und an anderen Clips ein – mit gelber Linie und kurzem Vibrieren, schon *während* man zieht.
+- **Neue Spur per Ziehen:** Ein Element nach oben ziehen erzeugt automatisch die nächste Spur. Leere Spuren verschwinden wieder.
+- **Überlappen = Überschreiben** wie bei DaVinci: Legst du einen Clip über einen anderen, wird der untere an der Stelle gekürzt oder geteilt.
+- **Untertitel automatisch und offline:** Whisper (läuft komplett auf dem Handy) erkennt die Sprache, Wort für Wort mit Zeitstempeln. Dazu drei Stile, Vorlagen und eine Liste zum Korrigieren.
+- **Vorschau = Export:** Text, Bilder und Untertitel werden von demselben Code gezeichnet, in der Vorschau wie im fertigen Video.
+- **Lautstärke in dB** – pro Clip, pro Musikstück oder für eine ganze Spur, auch über 0 dB hinaus (bis +12 dB).
+- **Updates direkt in der App:** CutLab sucht beim Start auf GitHub nach einer neuen Version und installiert sie auf Wunsch selbst.
+- **Zu jedem Bereich ein (i):** Kurze Erklärungen genau dort, wo man sie braucht, statt langer Anleitungen.
 
-**Schneiden**
-- Clips liegen frei auf der Zeitleiste: nach rechts schieben (Lücken sind erlaubt, nur 0 s ist das Minimum) und beim Verschieben rastet alles sofort ein (gelbe Linie)
-- Ein Clip über einen anderen gezogen kappt den darunterliegenden an dieser Stelle (wie bei DaVinci)
-- Beim Verschieben und Kürzen zeigt ein Feld Start- und Endzeit an
-- Am Playhead teilen, Anfang und Ende per Ziehen kürzen
-- Standbilder auf den Clips zeigen, was wo passiert
-- Timeline mit zwei Fingern rein- und rauszoomen (oder mit der Lupe); den Griff über der Timeline nach oben/unten ziehen, um sie größer oder kleiner zu machen
+---
 
-**Mehrere Videospuren (Overlay)**
-- Mit „Overlay" legst du ein weiteres Video auf die erste freie Videospur (Video 2, Video 3, …). Höhere Spuren liegen oben, **Video 1** (Hauptspur) bleibt immer unten
-- Es gibt anfangs nur **Video 1**. Zieht man ein Element (auch einen Clip) nach oben, entsteht eine neue Spur; nach unten zurückziehen macht es wieder zum Hauptclip. Pro Zug entsteht höchstens eine neue Spur
-- Links in der Timeline stehen die Spurnamen (Video 1/2/3, Untertitel, Text 1/2, Bild 1/2, Ton 1/2); Ton-Spuren wachsen nach unten
-- Element lange drücken und nach oben/unten ziehen wechselt die Spur; ganz an den Rand gezogen entsteht eine neue Spur
-- Frei verschiebbar und kürzbar wie alle anderen Elemente, rastet an Nachbarn ein
-- In der Vorschau mit einem Finger verschieben und mit zwei Fingern skalieren (Bild-in-Bild)
-- Ton an/aus, Ein- und Ausblenden (Fade 0,3 / 0,6 / 1 s) für weiche Übergänge
-- Der Export dauert mit Overlay-Videos deutlich länger
+## Funktionen im Überblick
 
-**Spuren**
-- Text, Bilder und Musik als eigene Spuren unter dem Video
-- Feinmodus: Element lange drücken oder Anfang/Ende anfassen – die Timeline zoomt automatisch heran und springt an die Kante, nach dem Loslassen ist der Zoom wieder wie vorher
-- Zeitlich verschieben und in der Länge ziehen; Elemente rasten an Nachbarn, am Playhead und an Clip-Grenzen ein (gelbe Linie)
-- Text und Bilder direkt in der Vorschau verschieben und mit zwei Fingern skalieren
-- Hilfslinien (Mitte, Ränder, goldener Schnitt): Elemente rasten sanft ein, lassen sich aber trotzdem weiterziehen
+### Schneiden und Anordnen
+- Mehrere Videos auf einmal hinzufügen, sie werden hintereinander gelegt.
+- **Teilen** an der Position der weißen Linie (Playhead).
+- **Kürzen** an den weißen Rändern; nach kurzem Halten schaltet der **Feinmodus** ein und zoomt heran, damit man auf das Bild genau schneiden kann.
+- Beim Ziehen zeigt eine rote Markierung mit Zeitangabe, wo man gerade ist (wie bei DaVinci).
+- **Rückgängig** für die letzten 50 Schritte.
+- Ganze Spur auswählen oder löschen: Spurname antippen bzw. lange drücken.
 
-**Untertitel automatisch**
-- Drei Genauigkeitsstufen: **Whisper small** (am genauesten, empfohlen), **Whisper base** (schneller) und **Vosk** (einfach, oft ungenau)
-- Sprache wählen oder automatisch erkennen lassen; Namen und besondere Wörter (z. B. Städte) lassen sich vorgeben, damit sie richtig geschrieben werden
-- Läuft offline; das Sprachmodell (Deutsch, Englisch und viele weitere Sprachen) wird beim allerersten Start der App einmalig geladen (ca. 190 MB, WLAN empfohlen)
-- Drei Stile: Klassisch, Karaoke (aktuelles Wort farbig) und Pop-up (aktuelles Wort poppt auf)
-- Größe, Position (auch links/rechts, mit Einrasten in der Mitte), Schrift-, Hervorhebungs- und Konturfarbe gelten für alle Untertitel auf einmal
-- Untertitel oder Text antippen: am weißen Rahmen in der Vorschau erscheint ein **Stift** (Text bearbeiten) und ein **Mülleimer**; dieselben Knöpfe gibt es oben links in der Timeline
-- Zu lange Wörter werden getrennt, der Text bleibt immer im Bild
-- Eigene **Vorlagen** speichern (mit Namen) und eine als Standard für neue Projekte festlegen
+### Spuren und Overlays
+| Spur | Inhalt |
+|---|---|
+| Video 1 | das Hauptvideo (Lücken zeigen Schwarz) |
+| Video 2, 3 … | Overlay-Videos: Bild-in-Bild mit eigener Position, Größe, Ton und Überblendung |
+| Untertitel | automatisch erzeugte Untertitel |
+| Text 1 … | beliebig viele Texte |
+| Bild 1 … | Logos, Sticker, Fotos |
+| Ton 1 … | Musik und Tonspuren |
 
-**Projekte**
-- Alles wird automatisch gespeichert
-- Projektliste über das Ordner-Symbol oben links: neu, öffnen, umbenennen, löschen
+- **+ Media** legt Neues auf die erste Spur mit Platz, **+ Overlay** sofort auf eine neue, höhere Spur.
+- Text, Bilder und Overlay-Videos werden direkt in der Vorschau verschoben und mit zwei Fingern skaliert, mit Hilfslinien (Mitte, Ränder, goldener Schnitt).
+- Overlay-Videos: Ton an/aus, Überblendung (Fade 0,3 / 0,6 / 1 s), Größe, Lautstärke.
+- Text: Farbe, Kontur (schwarz, weiß, dunkelblau oder keine), Schriftgröße.
 
-**Vorschau und Export**
-- Die Vorschau zeigt alles so, wie es später aussieht, und lässt sich mit zwei Fingern heranzoomen
-- „Rückgängig" für die letzten Schritte
-- Export als MP4 in 9:16 (hochkant), 16:9 oder 1:1, gespeichert unter Filme/CutLab
+### Untertitel
+- **Sprachen:** Deutsch, Englisch, Französisch, Spanisch, Italienisch, Türkisch, Russisch, Portugiesisch, Niederländisch, Polnisch, Ukrainisch, Arabisch, Japanisch, Chinesisch – oder automatisch erkennen.
+- **Genauigkeit wählbar:** *Genau* (Whisper small, empfohlen), *Schnell* (Whisper base) oder *Einfach* (Vosk).
+- **Eigene Namen und Wörter** (z. B. „Mainz, Wiesbaden“) lassen sich vorgeben, damit sie richtig geschrieben werden.
+- **Drei Stile:** *Klassisch*, *Karaoke* (aktuelles Wort farbig) und *Pop-up* (aktuelles Wort poppt auf).
+- Größe, Farbe, Aktiv-Farbe, Kontur und Position gelten für alle Untertitel auf einmal; Wörter werden getrennt, der Text bleibt immer im Bild; Satzzeichen lassen sich ausblenden.
+- **Vorlagen:** Stil mit Namen speichern und eine als Standard für neue Projekte festlegen.
+- **Untertitelliste:** jeden Untertitel einzeln lesen, korrigieren oder löschen.
+- Beim ersten Start wird das Sprachmodell einmalig geladen (mit Fortschrittsanzeige). Danach läuft alles ohne Internet.
+
+### Ton
+- Lautstärke von −60 dB (aus) bis +12 dB, per Regler, per Zahleneingabe (Wert antippen) oder Doppeltipp auf den Regler = 0 dB.
+- Gilt pro Clip, pro Musikstück oder für eine ganze Spur.
+- In der Vorschau hörbar, auch über 0 dB.
+
+### Vorschau und Export
+- Vorschau mit Play/Pause, **Endlos-Wiedergabe** und **Vollbild**.
+- Formate: **9:16** hochkant (1080×1920), **16:9** quer (1920×1080), **1:1** quadratisch (1080×1080).
+- Export als **MP4 (H.264/AAC)**, gespeichert in der Galerie unter *Filme/CutLab*, mit Fortschrittsanzeige. Der Bildschirm bleibt dabei an.
+
+### Projekte
+- Alles wird **automatisch gespeichert**.
+- Projektliste mit Vorschaubildern: neu, öffnen, umbenennen, löschen.
+
+### Bedienhilfen
+- **(i)-Symbole** an Timeline, Wiedergabe, Bearbeiten-Leiste, + Media, + Overlay, Lautstärke und Untertiteln.
+- **Vibration** beim Anpacken, Einrasten und im Feinmodus.
+- Menü oben links mit **„So funktioniert's“**, Versionsanzeige und Update-Suche.
+
+---
 
 ## Kurz bedienen
 
-- **Timeline:** wischen bewegt den Playhead (die weiße Linie in der Mitte)
-- **Antippen:** Element auswählen, unten erscheinen dann Einstellungen und der Mülleimer
-- **Weiße Ränder ziehen:** kürzen
-- **Lange drücken und ziehen:** verschieben
-- **Untermenü unten:** Video, Teilen, Text, Bild, Musik, Untertitel
+| Geste | Wirkung |
+|---|---|
+| Auf der Timeline wischen | Playhead (weiße Linie) bewegen |
+| Element antippen | auswählen, unten erscheinen die Einstellungen |
+| Lange drücken und ziehen | verschieben, auch auf andere Spuren |
+| Weiße Ränder ziehen | kürzen (nach kurzem Halten: Feinmodus) |
+| Zwei Finger auf der Timeline | Zeitachse zoomen |
+| Zwei Finger in der Vorschau | Text/Bild/Overlay skalieren bzw. Vorschau zoomen |
+| Spurname lange drücken | ganze Spur löschen |
+| Griff über der Timeline ziehen | Timeline größer/kleiner |
 
-## Was noch fehlt
+---
 
-- Lautstärke pro Clip oder Musikspur
-- Wellenform bei der Musik
-- Übergänge und Filter
+## Installation und Updates
+
+1. Auf GitHub unter **Releases** die neueste `CutLab-build-….apk` laden und auf dem Handy antippen.
+2. Android fragt einmalig nach „Apps aus dieser Quelle installieren“ – erlauben.
+3. **Ab da aktualisiert sich CutLab selbst:** Beim Start wird nach einer neuen Version gesucht. Ist eine da, erscheint oben ein Hinweis mit **Installieren**. Im Menü (oben links) steht unten die Version mit **Nach Update suchen**.
+
+Updates behalten deine Projekte, weil jede Version mit demselben Schlüssel signiert ist. Auf Android 12 und neuer läuft die Installation meist ohne weitere Rückfrage.
+
+Bei jedem Upload auf GitHub baut sich die App automatisch (GitHub Actions) und erscheint als neues Release. Die Versionsnummer zählt dabei automatisch hoch (1.1, 1.2, 1.3 …).
+
+---
 
 ## Für Entwickler
 
-Kotlin und Jetpack Compose. Vorschau mit Media3 ExoPlayer, Export mit Media3 Transformer, Spracherkennung mit whisper.cpp (nativ, per CMake) und Vosk. Text, Bilder und Untertitel werden von demselben Code gezeichnet, in der Vorschau wie im Export. Mit Android Studio lässt sich der Ordner direkt öffnen.
+- **Kotlin, Jetpack Compose (Material 3)**
+- Vorschau: Media3 ExoPlayer; Export: Media3 Transformer (Composition, Overlay-Effekte)
+- Spracherkennung: whisper.cpp (JNI, Wort-Zeitstempel) und Vosk
+- Text, Bilder und Untertitel zeichnet `OverlayPainter` – derselbe Code für Vorschau und Export
+- Updates: `Updater.kt` (GitHub-Release-Abfrage, Download, `PackageInstaller`)
+- Mindestens Android 10 (API 29), 64-Bit-Geräte (arm64)
+- Mit Android Studio lässt sich der Ordner direkt öffnen
 
-**Hinweis zu Whisper:** Der Quellcode von whisper.cpp liegt nicht im Repo, sondern wird beim GitHub-Build automatisch nach `app/src/main/cpp/whisper.cpp` geladen. Wer lokal in Android Studio baut, macht einmalig: `git clone --depth 1 --branch v1.7.2 https://github.com/ggerganov/whisper.cpp.git app/src/main/cpp/whisper.cpp`. Ohne diesen Ordner baut die App trotzdem und nutzt nur Vosk. Die App läuft nur auf 64-Bit-Handys (arm64).
+Weitere Dokumente: [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md)
