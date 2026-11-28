@@ -39,6 +39,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val thumbs = ThumbCache(app)
 
     var project by mutableStateOf(Project()); private set
+    var undoCount by mutableIntStateOf(0); private set      // muss VOR dem init-Block stehen
     var posMs by mutableLongStateOf(0L); private set
     var playing by mutableStateOf(false); private set
     var selection by mutableStateOf<Selection?>(null); private set
@@ -119,7 +120,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() { saveNow(); engine.release(); thumbs.release() }
 
     private fun nid() = nextId++
-    var undoCount by mutableIntStateOf(0); private set
     private fun snap() { undoStack.addLast(project); if (undoStack.size > 50) undoStack.removeFirst(); undoCount = undoStack.size }
     fun pause() { playing = false }
     private fun set(p: Project, syncClips: Boolean = false) {

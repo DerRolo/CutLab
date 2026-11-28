@@ -2,7 +2,11 @@
 
 Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.
 
-## Neu in diesem Update
+## Update 5
+- Absturz beim Start behoben (Rückgängig-Zähler wurde zu spät angelegt)
+
+## Update 2 bis 4
+- siehe unten
 - **Updates in der App:** Versionsanzeige, „Nach Update suchen“, Hinweis beim Start, Installation direkt aus der App
 - **(i)-Infos** an den wichtigsten Bereichen und „So funktioniert's“ im Menü
 - Menü schmaler, mit Pfeil zum Einklappen
