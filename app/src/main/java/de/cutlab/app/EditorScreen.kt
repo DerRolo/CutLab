@@ -35,7 +35,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,7 +90,7 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
         onDispose { hostView.keepScreenOn = false }
     }
     // Beim Verlassen der App Wiedergabe anhalten (sonst laeuft Ton im Hintergrund weiter)
-    val lifeOwner = LocalLifecycleOwner.current
+    val lifeOwner = (LocalContext.current as androidx.activity.ComponentActivity)
     DisposableEffect(lifeOwner) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) vm.pause() }
         lifeOwner.lifecycle.addObserver(obs)
