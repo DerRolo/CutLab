@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -118,7 +119,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() { saveNow(); engine.release(); thumbs.release() }
 
     private fun nid() = nextId++
-    private fun snap() { undoStack.addLast(project); if (undoStack.size > 50) undoStack.removeFirst() }
+    var undoCount by mutableIntStateOf(0); private set
+    private fun snap() { undoStack.addLast(project); if (undoStack.size > 50) undoStack.removeFirst(); undoCount = undoStack.size }
+    fun pause() { playing = false }
     private fun set(p: Project, syncClips: Boolean = false) {
         project = p
         if (syncClips) engine.setClips(p.clips, posMs)
@@ -146,6 +149,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun undo() {
         val p = undoStack.removeLastOrNull() ?: return
+        undoCount = undoStack.size
         project = p
         engine.setClips(p.clips, posMs)
         posMs = posMs.coerceAtMost(p.totalMs)
@@ -187,7 +191,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             audios = loaded.audios.filter { ok(it.uri) },
             videos = loaded.videos.filter { ok(it.uri) }
         )
-        undoStack.clear(); selection = null; posMs = 0; resetPreviewZoom()
+        undoStack.clear(); undoCount = 0; selection = null; posMs = 0; resetPreviewZoom()
         project = p
         nextId = (p.clips.map { it.id } + p.texts.map { it.id } + p.images.map { it.id } +
             p.audios.map { it.id } + p.videos.map { it.id } + p.subs.map { it.id }).maxOrNull()?.plus(1) ?: 1L

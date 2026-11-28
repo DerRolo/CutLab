@@ -33,6 +33,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,9 +79,18 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
     var renaming by remember { mutableStateOf(false) }
     var showPresets by remember { mutableStateOf(false) }
     var addedText by remember { mutableStateOf<Long?>(null) }
+    var showHelp by remember { mutableStateOf(false) }
 
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { Updater.startupCheck() }
+    // Beim Verlassen der App Wiedergabe anhalten (sonst laeuft Ton im Hintergrund weiter)
+    val lifeOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifeOwner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) vm.pause() }
+        lifeOwner.lifecycle.addObserver(obs)
+        onDispose { lifeOwner.lifecycle.removeObserver(obs) }
+    }
 
     val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { vm.addVideos(it) }
     var overlayMode by remember { mutableStateOf(false) }       // true = auf neue, hoehere Spur legen
@@ -94,12 +106,12 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
         drawerState = drawer,
         gesturesEnabled = drawer.isOpen,        // nur wenn offen: Antippen daneben oder Wischen schliesst; geschlossen kein Wisch-Oeffnen (stoert die Timeline)
         drawerContent = {
-            ModalDrawerSheet(modifier = Modifier.width(250.dp)) {
+            ModalDrawerSheet(modifier = Modifier.width(260.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { scope.launch { drawer.close() } }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Menü schließen")
                     }
-                    Text("Menü", fontSize = 18.sp)
+                    Text("CutLab", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Accent)
                 }
                 NavigationDrawerItem(
                     label = { Text("Projekte") }, icon = { Icon(Icons.Default.FolderOpen, null) }, selected = false,
@@ -113,12 +125,19 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
                     label = { Text("Projekt umbenennen") }, icon = { Icon(Icons.Default.Edit, null) }, selected = false,
                     onClick = { scope.launch { drawer.close() }; renaming = true }
                 )
+                NavigationDrawerItem(
+                    label = { Text("So funktioniert's") }, icon = { Icon(Icons.Default.Info, null) }, selected = false,
+                    onClick = { scope.launch { drawer.close() }; showHelp = true }
+                )
+                Spacer(Modifier.weight(1f))
+                VersionCard()
             }
         }
     ) {
     Column(Modifier.fillMaxSize().background(Color(0xFF101014)).systemBarsPadding()) {
         BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
         TopBar(vm, onMenu = { scope.launch { if (drawer.isOpen) drawer.close() else drawer.open() } }, onRename = { renaming = true })
+        UpdateBanner()
         PreviewArea(vm, Modifier.weight(1f)) { editing = it }
         Transport(vm)
         EditBar(vm)
@@ -128,13 +147,27 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
                     detectVerticalDragGestures { ch, dy -> ch.consume(); vm.timelineDp = (vm.timelineDp - dy / density).coerceIn(80f, 360f) }
                 },
             contentAlignment = Alignment.Center
-        ) { Box(Modifier.width(44.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.Gray)) }
+        ) {
+            Box(Modifier.width(44.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.Gray))
+            InfoButton(
+                "Timeline",
+                "Wischen: bewegt die weiße Linie (Abspielposition).\n" +
+                    "Antippen: wählt ein Element aus.\n" +
+                    "Lange drücken und ziehen: verschiebt es, auch nach oben/unten auf andere Spuren. Es rastet an Kanten und am Playhead ein (kurzes Vibrieren).\n" +
+                    "Weiße Ränder ziehen: kürzt. Nach einer Sekunde Halten wird fein gezoomt.\n" +
+                    "Spurname lange drücken: ganze Spur auswählen oder löschen.\n" +
+                    "Zwei Finger: Timeline zoomen.\n" +
+                    "Diesen Griff nach oben/unten ziehen: Timeline größer oder kleiner.",
+                Modifier.align(Alignment.CenterEnd)
+            )
+        }
         Timeline(vm, Modifier.fillMaxWidth().height(vm.timelineDp.dp), onEdit = { editing = it })
         SelectionPanel(vm, onEditText = { editing = vm.selection }, onPresets = { showPresets = true }, onList = { vm.showSubList = true })
         Row(Modifier.fillMaxWidth().background(Color(0xFF181820))) {
             // + Media: legt Neues auf die erste freie Spur
             Box(Modifier.weight(1f)) {
                 Tool(Icons.Default.AddCircle, "+ Media") { menu = 1 }
+                InfoButton("+ Media", "Fügt Video, Bild, Text oder Musik an der Position der weißen Linie ein – auf der ersten Spur, wo Platz ist. Mehrere Videos hintereinander wählst du gleich zusammen aus.", Modifier.align(Alignment.TopEnd))
                 DropdownMenu(expanded = menu == 1, onDismissRequest = { menu = 0 }) {
                     MenuEntry(Icons.Default.Movie, "Video") { menu = 0; pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
                     MenuEntry(Icons.Default.Image, "Bild") { menu = 0; overlayMode = false; pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -145,6 +178,7 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
             // + Overlay: erzeugt sofort eine neue, hoehere Spur
             Box(Modifier.weight(1f)) {
                 Tool(Icons.Default.Layers, "+ Overlay") { menu = 2 }
+                InfoButton("+ Overlay", "Legt das Element sofort auf eine neue Spur über dem Hauptvideo, zum Beispiel ein kleines Video im Bild, ein Logo oder ein Text.", Modifier.align(Alignment.TopEnd))
                 DropdownMenu(expanded = menu == 2, onDismissRequest = { menu = 0 }) {
                     MenuEntry(Icons.Default.Movie, "Video") { menu = 0; pickOverlayVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
                     MenuEntry(Icons.Default.Image, "Bild") { menu = 0; overlayMode = true; pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -197,7 +231,10 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
             title = { Text("Untertitel automatisch erzeugen") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Genauigkeit", fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Genauigkeit", fontSize = 13.sp)
+                        InfoButton("Genauigkeit", "Je genauer, desto besser werden Wörter und Zeiten erkannt, aber desto länger dauert es und desto größer ist das Sprachmodell. Alles läuft offline auf dem Handy. Namen unten helfen bei schwierigen Wörtern.")
+                    }
                     AsrEngine.values().forEach { e ->
                         Row(Modifier.fillMaxWidth().clickable { eng = e }, verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = eng == e, onClick = { eng = e })
@@ -286,6 +323,14 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
         )
     }
 
+    if (showHelp) AlertDialog(
+        onDismissRequest = { showHelp = false },
+        icon = { Icon(Icons.Default.Info, null, tint = Accent) },
+        title = { Text("So funktioniert CutLab") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(HELP_ALL, fontSize = 14.sp, lineHeight = 20.sp) } },
+        confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Verstanden") } }
+    )
+
     if (renaming) {
         var name by remember { mutableStateOf(vm.project.name) }
         AlertDialog(
@@ -333,7 +378,12 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, onEdit: (Select
     val closePainter = rememberVectorPainter(Icons.Default.Close)
     Box(modifier.fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
         if (p.isEmpty) {
-            Text("Tippe unten auf \"Video\", um zu starten", color = Color.Gray, textAlign = TextAlign.Center)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Movie, null, tint = Accent, modifier = Modifier.size(48.dp))
+                Spacer(Modifier.height(8.dp))
+                Text("Noch leer", color = Color.White, fontSize = 16.sp)
+                Text("Unten auf „+ Media“ tippen und ein Video wählen", color = Color.Gray, fontSize = 13.sp, textAlign = TextAlign.Center)
+            }
         } else {
             val touchSlop = LocalViewConfiguration.current.touchSlop
             Box(
@@ -468,6 +518,7 @@ private fun Transport(vm: EditorViewModel) {
         IconButton(onClick = { vm.zoom = (vm.zoom * 0.75f).coerceAtLeast(2f) }) { Icon(Icons.Default.ZoomOut, "Zoom -", tint = Color.White) }
         IconButton(onClick = { vm.zoom = (vm.zoom * 1.33f).coerceAtMost(400f) }) { Icon(Icons.Default.ZoomIn, "Zoom +", tint = Color.White) }
         IconButton(onClick = { vm.select(null); vm.fullscreen = true }) { Icon(Icons.Default.Fullscreen, "Vollbild", tint = Color.White) }
+        InfoButton("Wiedergabe", "Play/Pause startet die Vorschau. Das Wiederholen-Symbol (grün = an) spielt endlos.\nFormat: 9:16 hochkant, 16:9 quer oder 1:1 – gilt auch für den Export.\nLupe −/+ zoomt die Timeline.\nVollbild zeigt nur das Video; Antippen startet/stoppt.")
     }
 }
 
@@ -522,6 +573,7 @@ private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPreset
                             label = { Text("★ Vorlage laden/speichern", fontSize = 12.sp) },
                             leadingIcon = null, modifier = Modifier.padding(end = 4.dp)
                         )
+                        InfoButton("Untertitel-Stil", "Stil: Klassisch, Karaoke (aktuelles Wort farbig) oder Pop-up.\nGröße und Farben gelten für alle Untertitel auf einmal. Die Position änderst du direkt in der Vorschau durch Ziehen.\nVorlage: speichert deinen Stil mit Namen und kann ihn als Standard für neue Projekte setzen.\nUntertitelliste: Texte einzeln korrigieren.")
                     }
                     when (subTab) {
                         0 -> Column {
@@ -604,8 +656,10 @@ private fun EditBar(vm: EditorViewModel) {
     Row(Modifier.fillMaxWidth().background(Color(0xFF1C1C26)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { vm.split() }, contentPadding = pad) { Icon(Icons.Default.ContentCut, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Teilen", fontSize = 12.sp) }
         TextButton(onClick = { vm.deleteSelected() }, contentPadding = pad) { Icon(Icons.Default.Delete, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Löschen", fontSize = 12.sp) }
-        TextButton(onClick = { vm.undo() }, contentPadding = pad) { Icon(Icons.Default.Undo, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Rückgängig", fontSize = 12.sp) }
+        TextButton(onClick = { vm.undo() }, enabled = vm.undoCount > 0, contentPadding = pad) { Icon(Icons.Default.Undo, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Rückgängig", fontSize = 12.sp) }
         TextButton(onClick = { vm.select(null) }, enabled = hasSel, contentPadding = pad) { Icon(Icons.Default.Close, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Abwählen", fontSize = 12.sp) }
+        Spacer(Modifier.weight(1f))
+        InfoButton("Bearbeiten", "Teilen: schneidet das ausgewählte Element an der weißen Linie in zwei Teile.\nLöschen: entfernt das ausgewählte Element.\nRückgängig: macht den letzten Schritt rückgängig.\nAbwählen: hebt die Auswahl auf.")
     }
 }
 
@@ -721,6 +775,7 @@ private fun VolumeRow(db: Float, onChange: (Float) -> Unit) {
                 }
             }
         )
+        InfoButton("Lautstärke", "0 dB = Originallautstärke. Negativ = leiser, positiv = lauter (bis +12 dB). −60 dB = aus.\nDen Wert rechts antippen und genau eintippen, oder den Regler zweimal antippen für 0 dB.")
         Text(
             dbLabel(db), color = Color(0xFF69F0AE), fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center,
             modifier = Modifier.width(78.dp).clickable { dialog = true }.padding(vertical = 10.dp)     // feste Breite: aendert sich nicht mit den Ziffern
