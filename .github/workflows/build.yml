@@ -33,10 +33,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: CutLab Build ${{ github.run_number }}
+          name: CutLab 1.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           prerelease: false
           make_latest: true
-          body: "Build-Code: ${{ github.run_number }}"
+          body: "CutLab Version 1.${{ github.run_number }} (Update Nr. ${{ github.run_number }}). Build-Code: ${{ github.run_number }}"
           generate_release_notes: true
           files: CutLab-build-${{ github.run_number }}.apk
