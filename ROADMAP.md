@@ -40,4 +40,4 @@ Die Web-App läuft auch auf dem PC (Chrome/Edge, installierbar). Eine eigene Win
 - Hauptclip/Overlay verschieben, drehen, zuschneiden, Füllen (Vorschau + Export per Media3 MatrixTransformation/Crop)
 - Graue Vorschaufläche + Formatanzeige, Antippen zum Auswählen
 - Spurhöhen
-- Zeitleiste: 0 links, freier ziehbarer Abspielkopf, Kontrast
+- ~~Zeitleiste: 0 links, freier ziehbarer Abspielkopf, Kontrast~~ (Update 17, ungetestet)

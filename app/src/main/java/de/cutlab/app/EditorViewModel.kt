@@ -43,6 +43,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var undoCount by mutableIntStateOf(0); private set      // muss VOR dem init-Block stehen
     var posMs by mutableLongStateOf(0L); private set
     var playing by mutableStateOf(false); private set
+    var hold by mutableStateOf(false)              // Abspielkopf wird gerade gezogen: Wiedergabe wartet
     var selection by mutableStateOf<Selection?>(null); private set
     var zoom by mutableFloatStateOf(70f)            // dp pro Sekunde
     var busy by mutableStateOf<String?>(null); private set
@@ -105,15 +106,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val now = SystemClock.uptimeMillis()
                 val dt = now - last
                 last = now
-                if (playing) {
+                if (playing && !hold) {
                     posMs += dt
                     val tot = project.totalMs
                     if (posMs >= tot) { if (loop && tot > 0L) posMs = 0L else { posMs = tot; playing = false } }
                 }
                 engine.updateGains(project.clips)
-                engine.sync(posMs, playing)
-                engine.syncAudio(project.audios, playing, posMs)
-                engine.syncVideos(project.videos, playing, posMs)
+                engine.sync(posMs, playing && !hold)
+                engine.syncAudio(project.audios, playing && !hold, posMs)
+                engine.syncVideos(project.videos, playing && !hold, posMs)
             }
         }
     }

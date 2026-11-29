@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +28,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -107,17 +113,19 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
     // leichtes Ticken, sobald etwas einrastet (andockt)
     LaunchedEffect(vm.snapGuideMs) { if (vm.snapGuideMs != null) Haptics.snap(ctx) }
 
-    ScrollSync(vm, scroll, pxPerMs)
-
     val rows = remember(p.videos, p.texts, p.images, p.audios, p.subs) { buildRows(p) }
     val items = remember(p) { buildItems(p) }
     val rowIndex = remember(rows) { rows.withIndex().associate { (it.value.kind to it.value.lane) to it.index } }
 
-    BoxWithConstraints(modifier.background(Color(0xFF181820))) {
+    val userUntil = remember { LongArray(1) }     // bis wann der Nutzer selbst scrollt (Mitlaufen pausiert)
+
+    BoxWithConstraints(modifier.background(Color(0xFF1C1C26)).drawBehind { drawLine(Color(0xFF5A5A6C), Offset(0f, 1f), Offset(size.width, 1f), 3f) }) {
         val viewW = maxWidth - LABEL_W
-        val half = viewW / 2
+        val half = 10.dp                              // 0 Sekunden liegt ganz links
         val viewPx = with(density) { viewW.toPx() }
-        val contentW = half * 2 + (p.totalMs * dpPerMs).dp
+        val halfPx = with(density) { half.toPx() }
+        val contentW = half + (p.totalMs * dpPerMs).dp + viewW * 0.7f
+        ScrollSync(vm, scroll, pxPerMs, halfPx, viewPx, userUntil)
         val contentH = RULER + STRIDE * rows.size
 
         Row(Modifier.fillMaxSize()) {
@@ -151,9 +159,10 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
 
             Box(
                 Modifier.weight(1f).fillMaxHeight().pointerInput(Unit) {
-                    // Zwei Finger = Zoom der Timeline (Playhead bleibt in der Mitte)
+                    // Zwei Finger = Zoom der Timeline (Abspielkopf bleibt an seiner Stelle)
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        userUntil[0] = Long.MAX_VALUE
                         do {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             if (ev.changes.count { it.pressed } >= 2) {
@@ -164,16 +173,16 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
                                 }
                             }
                         } while (ev.changes.any { it.pressed })
+                        userUntil[0] = android.os.SystemClock.uptimeMillis() + 2500L
                     }
                 }
             ) {
                 Box(Modifier.fillMaxSize().verticalScroll(vScroll).horizontalScroll(scroll)) {
                     Box(Modifier.width(contentW).height(contentH)) {
-                        Ruler(p.totalMs, vm.zoom, pxPerMs, half)
                         rows.forEachIndexed { i, _ ->
                             Box(
                                 Modifier.offset(y = RULER + STRIDE * i).fillMaxWidth().height(ROW)
-                                    .background(Color(0x14FFFFFF))
+                                    .background(Color(0x26FFFFFF))
                                     .pointerInput(Unit) { detectTapGestures { vm.select(null) } }
                             )
                         }
@@ -215,8 +224,9 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
                         }
                     }
                 }
-                // feststehender Playhead in der Mitte
-                Box(Modifier.align(Alignment.TopCenter).width(2.dp).fillMaxHeight().background(Color.White))
+                // feste Zeitleiste oben + frei ziehbarer Abspielkopf
+                Ruler(p.totalMs, vm.zoom, pxPerMs, halfPx, scroll)
+                PlayheadLayer(vm, scroll, pxPerMs, halfPx)
                 // Bearbeiten / Loeschen fuer das ausgewaehlte Element
                 val s = vm.selection
                 if (s != null) {
@@ -237,30 +247,83 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
     }
 }
 
-/** Haelt Scrollposition und Abspielposition synchron (eigene Funktion, damit nur sie bei jedem Tick neu zusammengesetzt wird). */
+/** Abspielkopf folgt bei Wiedergabe / Springen; Zoom haelt ihn an seiner Bildschirmstelle. Nur diese Funktion setzt bei jedem Tick neu zusammen. */
 @Composable
-private fun ScrollSync(vm: EditorViewModel, scroll: ScrollState, pxPerMs: Float) {
-    val pxState by rememberUpdatedState(pxPerMs)
-    LaunchedEffect(scroll) {
-        snapshotFlow { scroll.value }.collect { v ->
-            if (scroll.isScrollInProgress) vm.seekTo((v / pxState).toLong())
-        }
-    }
+private fun ScrollSync(vm: EditorViewModel, scroll: ScrollState, pxPerMs: Float, halfPx: Float, viewPx: Float, userUntil: LongArray) {
+    val prev = remember { floatArrayOf(pxPerMs, vm.posMs.toFloat()) }
     LaunchedEffect(vm.posMs, pxPerMs) {
-        if (!scroll.isScrollInProgress) scroll.scrollTo((vm.posMs * pxPerMs).roundToInt())
+        val pos = vm.posMs
+        val oldPx = prev[0]; val oldPos = prev[1].toLong()
+        prev[0] = pxPerMs; prev[1] = pos.toFloat()
+        if (oldPx != pxPerMs && oldPos == pos) {
+            // Zoom: Kopf bleibt an derselben Bildschirmstelle
+            val screen = halfPx + pos * oldPx - scroll.value
+            scroll.scrollTo((halfPx + pos * pxPerMs - screen).roundToInt().coerceAtLeast(0))
+            return@LaunchedEffect
+        }
+        if (vm.hold) return@LaunchedEffect
+        if (vm.playing && android.os.SystemClock.uptimeMillis() < userUntil[0]) return@LaunchedEffect
+        val x = halfPx + pos * pxPerMs
+        val v = scroll.value
+        val limit = if (vm.playing) viewPx * 0.8f else viewPx * 0.95f
+        if (x < v || x - v > limit) scroll.scrollTo((x - viewPx * 0.2f).roundToInt().coerceAtLeast(0))
     }
 }
 
+/** Rote Linie mit Fahne. Ziehen im Lineal (oben) oder an der Fahne setzt die Abspielposition. */
 @Composable
-private fun Ruler(totalMs: Long, dpPerSec: Float, pxPerMs: Float, half: Dp) {
-    val paint = remember { android.graphics.Paint().apply { color = android.graphics.Color.GRAY; textSize = 24f; isAntiAlias = true } }
-    Canvas(Modifier.fillMaxWidth().height(RULER)) {
+private fun PlayheadLayer(vm: EditorViewModel, scroll: ScrollState, pxPerMs: Float, halfPx: Float) {
+    val pxState by rememberUpdatedState(pxPerMs)
+    val scope = rememberCoroutineScope()
+    val paint = remember { android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 22f; isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER } }
+    Canvas(Modifier.fillMaxSize()) {
+        val x = halfPx + vm.posMs * pxPerMs - scroll.value
+        if (x < -40f || x > size.width + 40f) return@Canvas
+        val red = Color(0xFFFF5252)
+        drawLine(red, Offset(x, 0f), Offset(x, size.height), 3f)
+        val label = fmtTime(vm.posMs)
+        val w = paint.measureText(label) + 18f
+        val l = (x - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+        drawRoundRect(red, Offset(l, 0f), Size(w, RULER.toPx() - 2f), CornerRadius(8f, 8f))
+        drawIntoCanvas { it.nativeCanvas.drawText(label, l + w / 2f, RULER.toPx() - 7f, paint) }
+    }
+    // Greifbereich: Lineal-Band ueber die ganze Breite (Antippen = springen, Ziehen = scrubben)
+    Box(
+        Modifier.fillMaxWidth().height(RULER + 8.dp).pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                vm.hold = true
+                try {
+                    val edge = 36.dp.toPx()
+                    fun at(x: Float) = vm.seekTo(((x + scroll.value - halfPx) / pxState).toLong())
+                    at(down.position.x)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        val x = ch.position.x
+                        if (x < edge) scope.launch { scroll.scrollBy(-18f) } else if (x > size.width - edge) scope.launch { scroll.scrollBy(18f) }
+                        at(x)
+                        ch.consume()
+                    }
+                } finally { vm.hold = false }
+            }
+        }
+    )
+}
+
+@Composable
+private fun Ruler(totalMs: Long, dpPerSec: Float, pxPerMs: Float, h0: Float, scroll: ScrollState) {
+    val paint = remember { android.graphics.Paint().apply { color = android.graphics.Color.LTGRAY; textSize = 24f; isAntiAlias = true } }
+    Canvas(Modifier.fillMaxWidth().height(RULER).background(Color(0xFF2A2A36))) {
         val step = if (dpPerSec < 4f) 60000L else if (dpPerSec < 10f) 30000L else if (dpPerSec < 25f) 10000L else if (dpPerSec < 40f) 5000L else if (dpPerSec > 200f) 250L else 1000L
-        val h0 = half.toPx()
-        var t = 0L
-        while (t <= totalMs) {
-            val x = h0 + t * pxPerMs
-            drawLine(Color.Gray, Offset(x, size.height - 8.dp.toPx()), Offset(x, size.height), 2f)
+        val sv = scroll.value
+        var t = (((sv - h0) / pxPerMs).toLong().coerceAtLeast(0L) / step) * step
+        while (t <= totalMs + 60000L) {
+            val x = h0 + t * pxPerMs - sv
+            if (x > size.width + 60f) break
+            drawLine(Color.LightGray, Offset(x, size.height - 8.dp.toPx()), Offset(x, size.height), 2f)
             if (t % 1000L == 0L) {
                 val label = if (t >= 60000L) "%d:%02d".format(t / 60000L, (t / 1000L) % 60L) else "${t / 1000}s"
                 drawIntoCanvas { it.nativeCanvas.drawText(label, x + 4f, 20f, paint) }

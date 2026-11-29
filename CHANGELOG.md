@@ -1,5 +1,9 @@
 # Changelog
 
+## Update 17 (Android, nicht kompiliert getestet)
+- Zeitleiste wie im Web: 0 s ganz links, freier roter Abspielkopf mit Zeitfahne, Ziehen/Antippen im Lineal setzt die Position (Wiedergabe wartet solange), Ansicht folgt beim Abspielen, Zoom haelt den Kopf an seiner Stelle.
+- Lineal bleibt oben fest; Zeitleiste mit Kontrast und Trennlinie.
+
 ## Update 16 (Web)
 - **Weiße/graue Seite abgesichert:** Service Worker prüft jede Datei neu (`no-cache`), Start-Fehler zeigen ein Overlay mit Knopf „Neu laden und Speicher leeren“.
 - **Zeitleiste:** 0 s ganz links, mehr Platz nach rechts. Abspielkopf frei, per Maus/Finger an der Fahne oder im Lineal ziehbar, folgt bei Wiedergabe. Maus-Ziehen auf leerer Fläche verschiebt die Zeitleiste.
