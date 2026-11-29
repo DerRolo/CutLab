@@ -36,7 +36,7 @@ Eine eigene Windows-Version ist **bewusst pausiert**, weil die Web-App am PC lä
 
 ## 3. Feste Entscheidungen des Nutzers (nicht ohne Rückfrage ändern)
 
-- Der **Abspielkopf steht fest in der Mitte**, die Zeitleiste wandert darunter. Wischen bewegt ihn. Im Web geht das auch mit gedrückter Maus und Mausrad, **auch während der Wiedergabe** (sie wartet, solange man schiebt, und läuft danach weiter).
+- Die **0 Sekunden liegen ganz links** in der Spur (DaVinci-Stil). Der **Abspielkopf (rote Linie mit Fahne) ist frei** und lässt sich greifen und ziehen; ein Klick/Ziehen im Lineal setzt ihn ebenfalls. Er läuft bei Wiedergabe mit, die Ansicht folgt, solange man nicht selbst scrollt. Im Web: Maus zieht leere Fläche = Zeitleiste verschieben; Touch scrollt nativ, ohne andere Gesten zu stören. Android muss das noch nachziehen (siehe ROADMAP).
 - Elemente verschiebt man durch **langes Drücken und Ziehen**, auch auf andere Spuren. Es rastet an Kanten und am Abspielkopf ein (kurzes Vibrieren). Ränder ziehen kürzt.
 - **Überschreiben statt Verschieben:** Wird ein Video auf derselben Spur über ein anderes gelegt, wird das darunter gekappt.
 - Spuren werden automatisch angelegt und aufgeräumt. Nur benutzte Spuren sind sichtbar, Video 1 immer. Höhere Videospuren oben, Ton unten.

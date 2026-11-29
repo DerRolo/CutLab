@@ -1,3 +1,11 @@
+# Changelog
+
+## Update 16 (Web)
+- **Weiße/graue Seite abgesichert:** Service Worker prüft jede Datei neu (`no-cache`), Start-Fehler zeigen ein Overlay mit Knopf „Neu laden und Speicher leeren“.
+- **Zeitleiste:** 0 s ganz links, mehr Platz nach rechts. Abspielkopf frei, per Maus/Finger an der Fahne oder im Lineal ziehbar, folgt bei Wiedergabe. Maus-Ziehen auf leerer Fläche verschiebt die Zeitleiste.
+- Zeitleiste hebt sich per Kontrast/Schatten vom Hintergrund ab.
+- Android-Angleichung steht noch aus (ROADMAP).
+
 # CutLab – Änderungen
 
 Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.

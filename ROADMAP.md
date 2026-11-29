@@ -35,3 +35,9 @@ Stand: Version 1.x. Reihenfolge = grobe Priorität. Nichts hiervon ist versproch
 
 ## Geparkt: Windows-Version
 Die Web-App läuft auch auf dem PC (Chrome/Edge, installierbar). Eine eigene Windows-Programm-Version ist deshalb vorerst nicht nötig und bleibt **bewusst pausiert**. Stand und Notizen liegen getrennt vom Android-Code und beeinflussen ihn nicht.
+
+## Android-Angleichung (offen, nicht kompiliert testbar)
+- Hauptclip/Overlay verschieben, drehen, zuschneiden, Füllen (Vorschau + Export per Media3 MatrixTransformation/Crop)
+- Graue Vorschaufläche + Formatanzeige, Antippen zum Auswählen
+- Spurhöhen
+- Zeitleiste: 0 links, freier ziehbarer Abspielkopf, Kontrast

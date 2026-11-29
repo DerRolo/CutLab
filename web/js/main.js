@@ -25,14 +25,14 @@ $('#btnRowH').innerHTML = ic('layers');
 $('#btnFs').innerHTML = ic('fullscreen');
 $('#btnFsExit').innerHTML = ic('fullscreen_exit', 24);
 $('#infoTransport').innerHTML = infoBtn('Wiedergabe', 'Play/Pause startet die Vorschau. Das Wiederholen-Symbol (grün = an) spielt endlos.\nFormat: 9:16 hochkant, 16:9 quer oder 1:1 – gilt auch für den Export.\nLupe −/+ zoomt die Timeline.\nVollbild zeigt nur das Video; Antippen startet/stoppt.');
-$('#infoTl').innerHTML = infoBtn('Timeline', 'Wischen: bewegt die weiße Linie (Abspielposition).\nAntippen: wählt ein Element aus.\nLange drücken und ziehen: verschiebt es, auch nach oben/unten auf andere Spuren. Es rastet an Kanten und am Playhead ein (kurzes Vibrieren).\nWeiße Ränder ziehen: kürzt.\nSpurname antippen: ganze Spur auswählen. Lange drücken: ganze Spur löschen.\nZwei Finger (oder Strg + Mausrad): Timeline zoomen.\nDiesen Griff nach oben/unten ziehen: Timeline größer oder kleiner.');
+$('#infoTl').innerHTML = infoBtn('Timeline', 'Die 0 sitzt links. Rote Marke oben oder Lineal ziehen/antippen: bewegt den Abspielkopf (spult). Beim Abspielen läuft die Zeitleiste mit.\nLeere Fläche ziehen oder Mausrad: Zeitleiste verschieben.\nAntippen: wählt ein Element aus.\nLange drücken und ziehen: verschiebt es, auch nach oben/unten auf andere Spuren. Es rastet an Kanten und am Playhead ein (kurzes Vibrieren).\nWeiße Ränder ziehen: kürzt.\nSpurname antippen: ganze Spur auswählen. Lange drücken: ganze Spur löschen.\nZwei Finger (oder Strg + Mausrad): Timeline zoomen.\nDiesen Griff nach oben/unten ziehen: Timeline größer oder kleiner.');
 $('#editbar').innerHTML = `<button class="tb" data-a="split">${ic('cut', 18)} Teilen</button><button class="tb" data-a="del">${ic('delete', 18)} Löschen</button><button class="tb" data-a="undo">${ic('undo', 18)} Rückgängig</button><button class="tb" data-a="desel">${ic('close', 18)} Abwählen</button><span class="sp"></span>${infoBtn('Bearbeiten', 'Teilen: schneidet das ausgewählte Element an der weißen Linie in zwei Teile.\nLöschen: entfernt das ausgewählte Element.\nRückgängig: macht den letzten Schritt rückgängig.\nAbwählen: hebt die Auswahl auf.')}`;
 $('#tools').innerHTML = `
   <div class="tool" data-a="media" role="button">${ic('addcircle', 24)}<span>+ Media</span></div>
   <div class="tool" data-a="overlay" role="button">${ic('layers', 24)}<span>+ Overlay</span></div>
   <div class="tool" data-a="subs" role="button">${ic('subtitles', 24)}<span>Untertitel</span></div>
   <div class="tool" data-a="sublist" role="button">${ic('list', 24)}<span>Untertitel-Liste</span></div>
-  <div class="tools-i">${infoBtn('Werkzeuge', '+ Media: Fügt Video, Bild, Text oder Musik an der Position der weißen Linie ein, auf der ersten Spur, wo Platz ist. Mehrere Videos wählst du gleich zusammen aus.\n\n+ Overlay: Legt das Element sofort auf eine neue Spur über dem Hauptvideo, zum Beispiel ein kleines Video im Bild, ein Logo oder ein Text.\n\nUntertitel: Erzeugt sie automatisch aus der Sprache.\n\nUntertitel-Liste: Alle Untertitel zum Bearbeiten, mit Zurücksetzen auf den Stand der automatischen Erzeugung.')}</div>`;
+  <div class="tools-i">${infoBtn('Werkzeuge', '+ Media: Fügt Video, Bild, Text oder Musik am Abspielkopf (rote Linie) ein, auf der ersten Spur, wo Platz ist. Mehrere Videos wählst du gleich zusammen aus.\n\n+ Overlay: Legt das Element sofort auf eine neue Spur über dem Hauptvideo, zum Beispiel ein kleines Video im Bild, ein Logo oder ein Text.\n\nUntertitel: Erzeugt sie automatisch aus der Sprache.\n\nUntertitel-Liste: Alle Untertitel zum Bearbeiten, mit Zurücksetzen auf den Stand der automatischen Erzeugung.')}</div>`;
 
 const tl = initTimeline($('#timeline'));
 engine.onThumbs = () => tl.rebuild();
@@ -468,7 +468,7 @@ export const shortcutText = () => SHORTCUTS.map(([h, l]) => h + '\n' + l.map(([k
 document.addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.querySelector('.modal-bg')) return;
   const k = e.key, lk = k.toLowerCase(), mod = e.ctrlKey || e.metaKey;
-  const seekTo = t => { S.pos = clamp(t, 0, total()); emit('seek'); tl.sync(); };
+  const seekTo = t => { S.pos = clamp(t, 0, total()); emit('seek'); tl.reveal(false); };
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSelected(); }
   else if (mod && lk === 'z') { e.preventDefault(); undo(); }

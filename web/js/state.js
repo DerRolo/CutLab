@@ -233,7 +233,7 @@ export function split() {
   if (S.sel) { kind = S.sel.kind; it = find(p, kind, S.sel.id); }
   else { kind = 'clip'; it = p.clips.find(c => t > c.startMs && t < c.startMs + c.durMs); }
   if (!it || kind === 'sub') return 'Wähle ein Element aus, das du teilen willst.';
-  if (!(t > it.startMs + 100 && t < endOf(it) - 100)) return 'Die weiße Linie muss innerhalb des Elements liegen.';
+  if (!(t > it.startMs + 100 && t < endOf(it) - 100)) return 'Der Abspielkopf (rote Linie) muss innerhalb des Elements liegen.';
   change(pr => {
     const a = find(pr, kind, it.id), right = clone(a);
     right.id = uid(); right.startMs = t; right.durMs = endOf(a) - t;

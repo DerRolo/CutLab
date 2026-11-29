@@ -1,9 +1,11 @@
-// Mehrspur-Timeline mit festem Playhead in der Mitte, Verschieben, Kuerzen, Andocken
+// Mehrspur-Timeline: 0 links, frei ziehbarer Abspielkopf (laeuft beim Abspielen mit), Verschieben, Kuerzen, Andocken
 import { S, emit, snap, select, selectTrack, deleteTrack, overwrite, compactLanes, maxLane, total, trackItems } from './state.js';
 import { listOf, find, laneOf, setLane, endOf, trackName, KINDS, fmtTime, clamp, dbToLin, fadeInOf, fadeOutOf, setFadeOn } from './model.js';
 import { esc, confirmBox, vibrate } from './ui.js';
 
-const ROW = 30, STRIDE = 32, RULER = 20, LABEL = 58;
+const RULER = 26, LABEL = 58;
+export const ROW_LEVELS = [30, 46, 70];            // Spurhoehe: klein / mittel / gross
+const ROW = () => S.rowH || 30, STRIDE = () => ROW() + 2;
 const COLORS = { clip: '#3d6fd8', sub: '#e0a526', text: '#8e55d6', image: '#2fa36b', audio: '#d64f86' };
 const colorFor = (kind, lane) => (kind === 'video' ? (lane % 2 === 0 ? '#2e9cca' : '#5c6bc0') : COLORS[kind]);
 
@@ -47,24 +49,21 @@ function drawWave(cv, { kind, it, m }) {
 }
 
 export function initTimeline(root) {
-  root.innerHTML = `<div class="tl-labels"><div class="tl-labels-in"></div></div><div class="tl-scroll"><div class="tl-inner"></div></div><div class="tl-playhead"></div>`;
+  root.innerHTML = `<div class="tl-labels"><div class="tl-labels-in"></div></div><div class="tl-scroll"><div class="tl-inner"></div></div>`;
   const labels = root.querySelector('.tl-labels-in'), labelsBox = root.querySelector('.tl-labels');
   const scroll = root.querySelector('.tl-scroll'), inner = root.querySelector('.tl-inner');
-  const head = root.querySelector('.tl-playhead');
-  let rows = [], half = 100, lastSet = -1, g = null;
+  let rows = [], half = 10, g = null, head = null, headK = 0, userScrollUntil = 0, lastRevealPos = -1;
   const ppm = () => S.zoom / 1000;
 
-  function layout() {
-    half = Math.max(50, scroll.clientWidth / 2);
-    head.style.left = LABEL + half + 'px';
-  }
+  function layout() { half = 10; }
+  const touchNow = () => { userScrollUntil = performance.now() + 1800; };
 
   function rebuild() {
     layout();
     const p = S.project, k = ppm();
     rows = buildRows(p);
     const rowIdx = new Map(rows.map((r, i) => [r.kind + ':' + r.lane, i]));
-    const W = half * 2 + total() * k, H = RULER + STRIDE * rows.length;
+    const W = half + total() * k + scroll.clientWidth * 0.7, H = RULER + STRIDE() * rows.length;
     // Ruler
     const dps = S.zoom;
     const step = dps < 4 ? 60 : dps < 10 ? 30 : dps < 25 ? 10 : dps < 40 ? 5 : dps > 200 ? 0.25 : 1;
@@ -75,7 +74,7 @@ export function initTimeline(root) {
       const txt = t >= 60 ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : (Number.isInteger(t) ? t + 's' : t.toFixed(2) + 's');
       h += `<span class="tick" style="left:${x}px">${txt}</span>`;
     }
-    rows.forEach((r, i) => { h += `<div class="rowbg" style="top:${RULER + STRIDE * i}px;width:${W}px"></div>`; });
+    rows.forEach((r, i) => { h += `<div class="rowbg" style="top:${RULER + STRIDE() * i}px;height:${ROW()}px;width:${W}px"></div>`; });
     const items = [], waves = [];
     p.clips.slice().sort((a, b) => a.startMs - b.startMs).forEach((c, i) => items.push({ kind: 'clip', it: c, label: `Clip ${i + 1}` }));
     p.videos.forEach(v => items.push({ kind: 'video', it: v, label: 'Overlay' }));
@@ -106,14 +105,14 @@ export function initTimeline(root) {
       const hasSound = kind === 'clip' || kind === 'video' || kind === 'audio';
       let wave = '', knobs = '';
       if (hasSound) {
-        wave = `<canvas class="wave" data-wid="${it.id}" width="${Math.min(3000, Math.max(8, Math.ceil(width)))}" height="30"></canvas>`;
+        wave = `<canvas class="wave" data-wid="${it.id}" width="${Math.min(3000, Math.max(8, Math.ceil(width)))}" height="${ROW()}"></canvas>`;
         waves.push({ id: it.id, kind, it, m });
         if (sel) {
           const fi = fadeInOf(it), fo = fadeOutOf(it);
           knobs = `<i class="fk fl" data-side="l" style="left:${clamp(fi * k, hw + 3, Math.max(hw + 3, width / 2))}px"></i><i class="fk fr" data-side="r" style="right:${clamp(fo * k, hw + 3, Math.max(hw + 3, width / 2))}px"></i>`;
         }
       }
-      h += `<div class="item k-${kind}${sel ? ' sel' : ''}" data-k="${kind}" data-id="${it.id}" style="left:${left}px;top:${RULER + STRIDE * ri}px;width:${width}px;background-color:${colorFor(kind, laneOf(kind, it))}">`
+      h += `<div class="item k-${kind}${sel ? ' sel' : ''}" data-k="${kind}" data-id="${it.id}" style="left:${left}px;top:${RULER + STRIDE() * ri}px;height:${ROW()}px;width:${width}px;background-color:${colorFor(kind, laneOf(kind, it))}">`
         + (thumbs ? `<span class="thumbs">${thumbs}</span>` : '') + wave
         + `<span class="lbl${thumbs ? ' on-thumb' : ''}" style="${sel ? 'padding-left:' + (hw + 2) + 'px' : ''}">${esc(label)}</span>`
         + knobs + (sel ? `<div class="handle hl" data-side="l" style="width:${hw}px">‹</div><div class="handle hr" data-side="r" style="width:${hw}px">›</div>` : '')
@@ -121,36 +120,73 @@ export function initTimeline(root) {
     }
     if (ui.guide != null) h += `<div class="guide" style="left:${half + ui.guide * k}px"></div>`;
     if (ui.edge != null) h += `<div class="edge" style="left:${half + ui.edge * k}px"><b>${fmtTime(ui.edge)}</b></div>`;
+    h += `<div class="tl-playhead"><i class="tl-flag"></i></div>`;
     inner.style.width = W + 'px'; inner.style.height = Math.max(H, 10) + 'px';
     inner.innerHTML = h;
+    head = inner.querySelector('.tl-playhead'); headK = k;
     for (const w of waves) drawWave(inner.querySelector(`canvas[data-wid="${w.id}"]`), w);
     const ruler = inner.querySelector('.ruler');
     if (ruler) { ruler.style.setProperty('--tickw', step * 1000 * k + 'px'); ruler.style.backgroundPosition = `${half}px 0`; }
     labels.style.height = H + 'px';
     labels.innerHTML = '<div style="height:' + RULER + 'px"></div>' + rows.map(r =>
-      `<div class="lab${S.trackSel && S.trackSel.kind === r.kind && S.trackSel.lane === r.lane ? ' on' : ''}" data-k="${r.kind}" data-l="${r.lane}" style="height:${STRIDE}px;color:${colorFor(r.kind, r.lane)}">${trackName(r.kind, r.lane)}</div>`).join('');
+      `<div class="lab${S.trackSel && S.trackSel.kind === r.kind && S.trackSel.lane === r.lane ? ' on' : ''}" data-k="${r.kind}" data-l="${r.lane}" style="height:${STRIDE()}px;color:${colorFor(r.kind, r.lane)}">${trackName(r.kind, r.lane)}</div>`).join('');
     labelsBox.scrollTop = scroll.scrollTop;
-    sync(true);
+    positionHead();
+    if (S.pos !== lastRevealPos && performance.now() >= userScrollUntil) reveal(false);
   }
 
-  // Scrollposition <-> Abspielposition
-  function sync(force) {
-    const target = Math.round(S.pos * ppm());
-    if (force || Math.abs(scroll.scrollLeft - target) > 0.5) { lastSet = target; scroll.scrollLeft = target; lastSet = scroll.scrollLeft; }
+  // ---- Abspielkopf ----
+  function positionHead() {
+    if (!head) return;
+    head.style.left = (half + S.pos * ppm()) + 'px';
   }
-  scroll.addEventListener('scroll', () => {
-    labelsBox.scrollTop = scroll.scrollTop;
-    if (Math.abs(scroll.scrollLeft - lastSet) <= 1.5) return;
-    lastSet = scroll.scrollLeft;
-    S.pos = clamp(scroll.scrollLeft / ppm(), 0, total());
-    // Selbst spulen waehrend der Wiedergabe: anhalten (sonst schiebt der Abspieltakt die Position sofort wieder weg, vor allem auf iPhone/iPad)
-    if (S.playing) { S.playing = false; emit('pause'); }
-    emit('seek');
-  }, { passive: true });
+  // Kopf sichtbar machen (nach Springen, Hinzufuegen usw.); mit "center" mittig
+  function reveal(center) {
+    lastRevealPos = S.pos;
+    const x = half + S.pos * ppm(), w = scroll.clientWidth;
+    if (center || x < scroll.scrollLeft + 20 || x > scroll.scrollLeft + w - 30) scroll.scrollLeft = Math.max(0, x - w * 0.3);
+  }
+  // Beim Abspielen mitlaufen (nicht, solange der Nutzer gerade schiebt)
+  function follow() {
+    if (!S.playing || S.hold || performance.now() < userScrollUntil) return;
+    const x = half + S.pos * ppm() - scroll.scrollLeft, w = scroll.clientWidth;
+    if (x > w * 0.8 || x < 0) scroll.scrollLeft = Math.max(0, half + S.pos * ppm() - w * 0.2);
+  }
+  function sync() { positionHead(); follow(); }
+  scroll.addEventListener('scroll', () => { labelsBox.scrollTop = scroll.scrollTop; }, { passive: true });
+  ['wheel', 'touchstart'].forEach(ev => scroll.addEventListener(ev, touchNow, { passive: true }));
+  // Zeit aus Mausposition
+  const timeAt = clientX => clamp((clientX - scroll.getBoundingClientRect().left + scroll.scrollLeft - half) / ppm(), 0, total());
+  // Ziehen am Lineal oder am Kopf = Spulen; die Wiedergabe wartet dabei und laeuft danach von der neuen Stelle weiter
+  let scrub = null;
+  scroll.addEventListener('pointerdown', e => {
+    const onHead = e.target.closest('.tl-flag'), r = scroll.getBoundingClientRect();
+    const yy = e.clientY - r.top + scroll.scrollTop, onRuler = yy >= 0 && yy < RULER && !e.target.closest('.item');
+    if (!(onHead || onRuler) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault(); e.stopPropagation();
+    scrub = e.pointerId; S.hold = true;
+    try { scroll.setPointerCapture(e.pointerId); } catch (x) {}
+    S.pos = timeAt(e.clientX); positionHead(); emit('seek');
+  }, true);
+  scroll.addEventListener('pointermove', e => {
+    if (scrub !== e.pointerId) return;
+    const r = scroll.getBoundingClientRect();
+    if (e.clientX > r.right - 30) scroll.scrollLeft += 14; else if (e.clientX < r.left + 30) scroll.scrollLeft -= 14;     // am Rand mitscrollen
+    S.pos = timeAt(e.clientX); positionHead(); emit('seek');
+  });
+  const endScrub = e => { if (scrub === e.pointerId) { scrub = null; S.hold = false; } };
+  scroll.addEventListener('pointerup', endScrub); scroll.addEventListener('pointercancel', endScrub);
 
   // ---- Zoom ----
-  function setZoom(z) { S.zoom = clamp(z, 2, 400); rebuild(); }
-  scroll.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(S.zoom * (e.deltaY < 0 ? 1.15 : 0.87)); } }, { passive: false });
+  function setZoom(z) {
+    const vx = half + S.pos * ppm() - scroll.scrollLeft;          // Kopf bleibt an derselben Stelle auf dem Bildschirm
+    S.zoom = clamp(z, 2, 400); rebuild();
+    scroll.scrollLeft = Math.max(0, half + S.pos * ppm() - Math.min(Math.max(vx, 20), scroll.clientWidth - 20));
+  }
+  scroll.addEventListener('wheel', e => {
+    if (e.ctrlKey) { e.preventDefault(); setZoom(S.zoom * (e.deltaY < 0 ? 1.15 : 0.87)); }
+    else if (!e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX) && scroll.scrollHeight <= scroll.clientHeight + 1) { e.preventDefault(); scroll.scrollLeft += e.deltaY; touchNow(); }   // Mausrad = Zeitleiste verschieben
+  }, { passive: false });
   let pinch = null;
   scroll.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: S.zoom }; }, { passive: true });
   scroll.addEventListener('touchmove', e => {
@@ -179,7 +215,7 @@ export function initTimeline(root) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (!e.isPrimary || (pinch)) return;
     const handle = e.target.closest('.handle'), itEl = e.target.closest('.item'), knob = e.target.closest('.fk');
-    g = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, id: e.pointerId, mode: 'bg', moved: false, scrollTop0: scroll.scrollTop };
+    g = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, id: e.pointerId, mode: 'bg', moved: false, scrollTop0: scroll.scrollTop, sl0: scroll.scrollLeft, mouse: e.pointerType !== 'touch' };
     if (knob && itEl) {
       const kind = itEl.dataset.k, it = find(S.project, kind, +itEl.dataset.id);
       g.mode = 'fade'; g.kind = kind; g.itemId = it.id; g.side = knob.dataset.side;
@@ -192,7 +228,7 @@ export function initTimeline(root) {
       snap(); scroll.setPointerCapture(e.pointerId); vibrate(10);
     } else if (itEl) {
       g.mode = 'pending'; g.kind = itEl.dataset.k; g.itemId = +itEl.dataset.id;
-      g.timer = setTimeout(() => startDrag(), 380);
+      g.timer = setTimeout(() => startDrag(), g.mouse ? 220 : 380);
     }
   });
   function startDrag() {
@@ -212,7 +248,13 @@ export function initTimeline(root) {
     if (!g || e.pointerId !== g.id) return;
     g.x = e.clientX; g.y = e.clientY;
     if (Math.hypot(g.x - g.x0, g.y - g.y0) > 8) g.moved = true;
+    if (g.mouse && (g.mode === 'pending' || g.mode === 'bg') && g.moved) {
+      const same = g.mode === 'pending' && S.sel && S.sel.kind === g.kind && S.sel.id === g.itemId;
+      if (same) { clearTimeout(g.timer); startDrag(); }                  // schon ausgewaehltes Element: mit der Maus gleich ziehen
+      else { clearTimeout(g.timer); g.mode = 'pan'; try { scroll.setPointerCapture(g.id); } catch (x) {} touchNow(); scroll.classList.add('panning'); }
+    }
     if (g.mode === 'pending' && g.moved) { clearTimeout(g.timer); g.mode = 'scrolling'; return; }
+    if (g.mode === 'pan') { touchNow(); scroll.scrollLeft = g.sl0 - (g.x - g.x0); scroll.scrollTop = g.scrollTop0 - (g.y - g.y0); return; }
     if (g.mode === 'drag') { e.preventDefault(); doDrag(); }
     else if (g.mode === 'trim') { e.preventDefault(); doTrim(); }
     else if (g.mode === 'fade') { e.preventDefault(); doFade(); }
@@ -235,7 +277,7 @@ export function initTimeline(root) {
     if (it.endMs != null) { it.startMs = start; it.endMs = start + dur; } else it.startMs = start;
     const key = KINDS[g.kind].lane;
     if (key) {
-      const delta = Math.round(dy / STRIDE);
+      const delta = Math.round(dy / STRIDE());
       const nl = g.kind === 'audio' ? g.o.lane + delta : g.o.lane - delta;
       it[key] = clamp(nl, 0, maxLane(p, g.kind, it.id) + 1);
     }
@@ -278,6 +320,7 @@ export function initTimeline(root) {
     if (!g || (e && e.pointerId !== g.id)) return;
     clearTimeout(g.timer);
     const gg = g; g = null;
+    if (gg.mode === 'pan') { scroll.classList.remove('panning'); return; }
     if (gg.mode === 'fade') { emit(); }
     else if (gg.mode === 'drag' || gg.mode === 'trim') {
       if (gg.mode === 'drag') { overwrite(S.project, gg.kind, gg.itemId); compactLanes(S.project); }
@@ -313,5 +356,17 @@ export function initTimeline(root) {
   labels.addEventListener('contextmenu', e => e.preventDefault());
 
   new ResizeObserver(() => rebuild()).observe(scroll);
-  return { rebuild, sync: () => sync(false), setZoom };
+  // Zeitleiste auf den ganzen Film zoomen
+  function fitZoom() { const t = total() / 1000; if (t > 0) { setZoom((scroll.clientWidth - half - 30) / t); scroll.scrollLeft = 0; } }
+  function setRowH(i) { S.rowH = ROW_LEVELS[clamp(i, 0, ROW_LEVELS.length - 1)]; try { localStorage.setItem('cutlab-rowh', S.rowH); } catch (e) {} rebuild(); }
+  function cycleRowH(dir) { const i = Math.max(0, ROW_LEVELS.indexOf(S.rowH)); setRowH(dir === 0 ? (i + 1) % ROW_LEVELS.length : i + dir); }
+  // Naechster/vorheriger Schnittpunkt (Anfang oder Ende eines Elements)
+  function jumpEdit(dir) {
+    const pts = new Set([0, total()]);
+    for (const k of Object.keys(KINDS)) for (const it of listOf(S.project, k)) { pts.add(it.startMs); pts.add(endOf(it)); }
+    const a = [...pts].sort((x, y) => x - y);
+    const t = dir > 0 ? a.find(v => v > S.pos + 1) : [...a].reverse().find(v => v < S.pos - 1);
+    if (t != null) { S.pos = clamp(t, 0, total()); emit('seek'); positionHead(); reveal(false); }
+  }
+  return { rebuild, sync, setZoom, fitZoom, cycleRowH, jumpEdit, reveal: c => { positionHead(); reveal(!!c); } };
 }

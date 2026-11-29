@@ -3,7 +3,9 @@ import { S } from './state.js';
 import { dbToLin, uid } from './model.js';
 
 const TF_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
+export const hasWebGPU = () => !!(navigator.gpu);
 export const MODELS = {
+  turbo: { id: 'onnx-community/whisper-large-v3-turbo_timestamped', label: 'Beste Qualität (Whisper large-v3-turbo)', note: 'nur am Computer mit WebGPU (Chrome/Edge) · einmalig ca. 1,5 GB laden · deutlich genauer', gpu: true, dtype: { encoder_model: 'fp16', decoder_model_merged: 'q4' } },
   small: { id: 'onnx-community/whisper-small_timestamped', label: 'Genau (Whisper small)', note: 'empfohlen · einmalig ca. 250 MB laden · braucht länger' },
   base: { id: 'onnx-community/whisper-base_timestamped', label: 'Schnell (Whisper base)', note: 'einmalig ca. 80 MB laden · deutlich schneller, etwas ungenauer' }
 };
@@ -28,7 +30,10 @@ async function getAsr(model, onStatus) {
   const tf = await import(/* @vite-ignore */ TF_URL);
   tf.env.allowLocalModels = false;
   const files = {};
+  const M = MODELS[model];
+  if (M.gpu && !hasWebGPU()) throw new Error('Für dieses Modell braucht der Browser WebGPU (Chrome oder Edge am Computer). Wähle „Genau“ oder „Schnell“.');
   asr = await tf.pipeline('automatic-speech-recognition', id, {
+    ...(M.gpu ? { device: 'webgpu', dtype: M.dtype } : {}),
     progress_callback: e => {
       if (e.status === 'progress' && e.total) {
         files[e.file] = [e.loaded, e.total];
@@ -79,6 +84,7 @@ async function timelineAudio(p, onStatus) {
   }
   let mx = 0; for (let i = 0; i < out.length; i += 7) { const v = Math.abs(out[i]); if (v > mx) mx = v; }
   if (srcs.length && failed === srcs.length) throw new Error('Der Ton dieses Videos kann in diesem Browser nicht gelesen werden. Versuche es in Chrome am Computer oder mit einem anderen Videoformat (MP4/H.264).');
+  if (mx > 0.002 && mx < 0.5) { const gn = Math.min(0.9 / mx, 12); for (let i = 0; i < out.length; i++) out[i] *= gn; }      // leise Aufnahmen anheben, damit Sprache nicht untergeht
   if (mx < 0.002) throw new Error('Im Video wurde kein Ton gefunden.');
   return out;
 }
@@ -118,7 +124,15 @@ export async function generate({ model, lang, onStatus, isCancelled }) {
   if (lang !== 'auto') opt.language = lang;
   const res = await pipe(audio, opt);
   if (isCancelled()) return null;
-  const raw = (res.chunks || []).map(c => ({ t: String(c.text).trim(), s: Math.round((c.timestamp[0] ?? 0) * 1000), e: c.timestamp[1] == null ? null : Math.round(c.timestamp[1] * 1000) })).filter(w => w.t);
+  // Geraeusch-Beschreibungen wie [Musik], (Applaus), ♪ gehoeren nicht in Untertitel
+  let inBr = false;
+  const keepWord = t => {
+    const open = /^[\[\(\u266a\u266b*\u3010]/.test(t), close = /[\]\)\u266a\u266b*\u3011]$/.test(t);
+    if (open) inBr = !close;
+    else if (inBr) { if (close) inBr = false; return false; }
+    return !open;
+  };
+  const raw = (res.chunks || []).map(c => ({ t: String(c.text).trim(), s: Math.round((c.timestamp[0] ?? 0) * 1000), e: c.timestamp[1] == null ? null : Math.round(c.timestamp[1] * 1000) })).filter(w => w.t && keepWord(w.t));
   raw.forEach((w, i) => {
     const next = raw[i + 1];
     let e = w.e == null ? w.s + 400 : w.e;
@@ -126,5 +140,7 @@ export async function generate({ model, lang, onStatus, isCancelled }) {
     if (next) e = Math.min(e, Math.max(w.s + 80, next.s));
     w.e = Math.max(e, w.s + 80);
   });
-  return segment(raw);
+  // Bekannte Whisper-Erfindungen bei Stille/Musik entfernen
+  const bad = /amara\.org|untertitel(ung|n)? (der|von|im auftrag|des)|subtitles? (by|from)|thanks? for watching|danke fürs zuschauen|vielen dank fürs zuschauen/i;
+  return segment(raw).filter(s => !bad.test(s.text));
 }

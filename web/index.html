@@ -54,6 +54,29 @@
 <div class="screen" id="scrProjects" hidden></div>
 <div class="screen" id="scrSubs" hidden></div>
 <input type="file" id="fileIn" hidden>
+<script>
+// Schutznetz: Startet die App nicht (zum Beispiel weil alte und neue Dateien gemischt sind), erscheint eine Meldung mit einem Knopf zum Neuladen.
+(function () {
+  var shown = false;
+  function fail(msg) {
+    if (shown || window.__cutlab) return; shown = true;
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:999;background:#101014;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font:15px/1.4 system-ui,sans-serif';
+    d.innerHTML = '<b style="font-size:18px">CutLab konnte nicht starten</b><span style="max-width:420px;color:#9aa3ad">Wahrscheinlich liegt noch eine alte Version im Zwischenspeicher. Deine Projekte bleiben erhalten.</span><button id="fixB" style="background:#4dd0b8;color:#000;border:0;border-radius:12px;padding:12px 20px;font-size:15px;font-weight:600">Neu laden und Speicher leeren</button><small style="color:#6b7480;max-width:420px;word-break:break-word">' + String(msg || '').slice(0, 200) + '</small>';
+    document.body.appendChild(d);
+    document.getElementById('fixB').onclick = function () {
+      Promise.resolve().then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistrations() : []; })
+        .then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
+        .then(function () { return window.caches ? caches.keys() : []; })
+        .then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })
+        .catch(function () {}).then(function () { location.reload(); });
+    };
+  }
+  window.addEventListener('error', function (e) { setTimeout(function () { fail(e.message); }, 1500); });
+  window.addEventListener('unhandledrejection', function (e) { setTimeout(function () { fail(e.reason && e.reason.message); }, 1500); });
+  setTimeout(function () { fail('Start dauert zu lange'); }, 6000);
+})();
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
