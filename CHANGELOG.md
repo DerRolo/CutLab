@@ -1,5 +1,9 @@
 # Changelog
 
+## Update 25 (Web + Android; Android nicht kompiliert getestet)
+- **Ziehpunkte fürs Ein-/Ausblenden ändern Ton und Bild gemeinsam.** Danach kannst du im Reiter „Effekte“ eins von beiden einzeln nachstellen.
+- **Android hat die Ziehpunkte jetzt auch:** zwei weiße Kreise oben am ausgewählten Clip, Overlay oder Musikstück, direkt neben den Kürzen-Rändern. Ziehen blendet ein bzw. aus.
+
 ## Update 24 (Android, nicht kompiliert getestet)
 - **Zwei Finger zoomen die Ansicht**, auch wenn ein Element ausgewählt ist: Liegt die Mitte der zwei Finger **auf dem ausgewählten Element**, werden Element (Größe, Drehung) bearbeitet, sonst wird die Vorschau gezoomt und verschoben (wie Mausrad im Web).
 - **Andocken beim Größerziehen:** Kanten des Elements rasten beim Zoomen mit zwei Fingern an den Leinwandkanten ein.

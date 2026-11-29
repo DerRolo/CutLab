@@ -27,7 +27,8 @@ export function picFactor(it, t) {
   return Math.max(0, Math.min(1, f));
 }
 export function setFadeOn(it, side, ms) {
-  if (it.fadeMs != null) it.fadeMs = ms; else if (side === 'l') it.fadeInMs = ms; else it.fadeOutMs = ms;
+  // Ziehpunkt: Ton und Bild gemeinsam (Bild folgt wieder dem Ton)
+  if (it.fadeMs != null) { it.fadeMs = ms; delete it.vIn; delete it.vOut; } else if (side === 'l') { it.fadeInMs = ms; delete it.vIn; } else { it.fadeOutMs = ms; delete it.vOut; }
 }
 export function fmtTime(ms) {
   ms = Math.max(0, Math.round(ms));

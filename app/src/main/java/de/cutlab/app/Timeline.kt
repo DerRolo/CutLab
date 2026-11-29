@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -393,6 +394,7 @@ private fun ItemBox(
         if (item.uri != null) ThumbStrip(item, vm, scroll, half, px, viewPx)
         if (item.waveUri != null) WaveStrip(item, vm, scroll, half, px, viewPx)
         if (item.fadeIn > 0 || item.fadeOut > 0) FadeMarks(item, px)
+        if (sel && (item.kind == Kind.CLIP || item.kind == Kind.VIDEO || item.kind == Kind.AUDIO)) FadeKnobs(item, vm, px)
         Text(
             item.label, color = Color.White, fontSize = 11.sp, maxLines = 1,
             modifier = Modifier.align(Alignment.CenterStart)
@@ -476,6 +478,30 @@ private fun WaveStrip(item: TItem, vm: EditorViewModel, scroll: ScrollState, hal
             drawLine(Color(0xCCFFFFFF), Offset(x, mid - h / 2), Offset(x, mid + h / 2), strokeWidth = 1f)
             x += 1f
         }
+    }
+}
+
+/** Ziehpunkte fuer Ein-/Ausblenden am ausgewaehlten Element (innerhalb der Kuerzen-Raender): ziehen = Ton und Bild gemeinsam. */
+@Composable
+private fun BoxScope.FadeKnobs(item: TItem, vm: EditorViewModel, pxPerMs: Float) {
+    val itemNow by rememberUpdatedState(item)
+    val px by rememberUpdatedState(pxPerMs)
+    val d = LocalDensity.current
+    val inset = 24.dp
+    val r = 14.dp
+    for (left in listOf(true, false)) {
+        val fade = if (left) item.fadeIn else item.fadeOut
+        val off = inset + with(d) { (fade * pxPerMs).toDp() }
+        Box(
+            Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd).offset(x = if (left) off else -off, y = 2.dp).size(r)
+                .clip(CircleShape).background(Color.White).border(3.dp, Color(0xFF4DD0B8), CircleShape)
+                .pointerInput(left) {
+                    detectDragGestures { ch, dr ->
+                        ch.consume()
+                        vm.dragFade(itemNow.kind, itemNow.id, left, (if (left) dr.x else -dr.x) / px)
+                    }
+                }
+        )
     }
 }
 

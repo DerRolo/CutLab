@@ -687,6 +687,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
+    /** Ziehpunkt an der Zeitleiste: Ein-/Ausblenden fuer Ton und Bild gemeinsam (links = Einblenden, rechts = Ausblenden). */
+    fun dragFade(k: Kind, id: Long, left: Boolean, dxMs: Float) {
+        live { p ->
+            fun nv(cur: Long, other: Long, dur: Long): Long = (cur + dxMs).toLong().coerceIn(0L, (dur - other).coerceAtLeast(0L))
+            when (k) {
+                Kind.CLIP -> p.copy(clips = p.clips.map { c -> if (c.id != id) c else if (left) c.copy(fadeInMs = nv(c.fadeInMs, c.fadeOutMs, c.durMs), vFadeIn = -1L) else c.copy(fadeOutMs = nv(c.fadeOutMs, c.fadeInMs, c.durMs), vFadeOut = -1L) })
+                Kind.AUDIO -> p.copy(audios = p.audios.map { a -> if (a.id != id) a else if (left) a.copy(fadeInMs = nv(a.fadeInMs, a.fadeOutMs, a.durMs)) else a.copy(fadeOutMs = nv(a.fadeOutMs, a.fadeInMs, a.durMs)) })
+                Kind.VIDEO -> p.copy(videos = p.videos.map { v -> if (v.id != id) v else v.copy(fadeMs = nv(v.fadeMs, 0L, v.durMs / 2), vFade = -1L) })
+                else -> p
+            }
+        }
+    }
+
     /** Ton-Ein-/Ausblenden aus dem Panel: friert das Bild vorher ein, damit es nicht mitlaeuft. */
     fun setSoundFade(k: Kind, id: Long, fin: Long, fout: Long) {
         snap()
