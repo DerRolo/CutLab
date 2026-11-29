@@ -518,6 +518,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             ex = edgeSnap(b.left + dxp, b.right + dxp, W, thr)
             ey = edgeSnap(b.top + dyp, b.bottom + dyp, H, thr)
         }
+        // Andocken beim Groesserziehen: Kanten des Elements rasten an den Kanten der Leinwand ein
+        var zz = z
+        if (b != null && z != 1f && W > 1f && H > 1f) {
+            val thr = 0.02f * W
+            val ecx = (b.left + b.right) / 2f + (rawX - curX) * W; val ecy = (b.top + b.bottom) / 2f + (rawY - curY) * H
+            val hw = (b.right - b.left) / 2f * z; val hh = (b.bottom - b.top) / 2f * z
+            var bestF = 1f; var bestD = thr
+            fun tryEdge(edge: Float, target: Float, c: Float, half: Float) {
+                val d = abs(edge - target)
+                if (d < bestD && half > 1f) { bestD = d; bestF = abs(target - c) / half }
+            }
+            tryEdge(ecx - hw, 0f, ecx, hw); tryEdge(ecx + hw, W, ecx, hw)
+            tryEdge(ecy - hh, 0f, ecy, hh); tryEdge(ecy + hh, H, ecy, hh)
+            if (bestF in 0.8f..1.25f) zz = z * bestF
+        }
         val (gsx, ggx) = snapTo(rawX, GUIDES_X)
         val (gsy, ggy) = snapTo(rawY, GUIDES_Y)
         val sx = if (ex != null) rawX + ex.first / W else gsx
@@ -529,18 +544,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         live { p ->
             when (s.kind) {
                 Kind.TEXT -> p.copy(texts = p.texts.map {
-                    if (it.id == s.id) it.copy(x = sx, y = sy, size = (it.size * z).coerceIn(0.02f, 0.25f)) else it
+                    if (it.id == s.id) it.copy(x = sx, y = sy, size = (it.size * zz).coerceIn(0.02f, 0.25f)) else it
                 })
                 Kind.IMAGE -> p.copy(images = p.images.map {
-                    if (it.id == s.id) it.copy(x = sx, y = sy, scale = (it.scale * z).coerceIn(0.05f, 1.5f), xf = it.xf.copy(rot = rot)) else it
+                    if (it.id == s.id) it.copy(x = sx, y = sy, scale = (it.scale * zz).coerceIn(0.05f, 1.5f), xf = it.xf.copy(rot = rot)) else it
                 })
                 Kind.VIDEO -> p.copy(videos = p.videos.map {
-                    if (it.id == s.id) it.copy(x = sx, y = sy, scale = (it.scale * z).coerceIn(0.1f, 1.5f), xf = it.xf.copy(rot = rot)) else it
+                    if (it.id == s.id) it.copy(x = sx, y = sy, scale = (it.scale * zz).coerceIn(0.1f, 1.5f), xf = it.xf.copy(rot = rot)) else it
                 })
                 Kind.CLIP -> p.copy(clips = p.clips.map {
-                    if (it.id == s.id) it.copy(x = sx, y = sy, sc = (it.sc * z).coerceIn(0.1f, 5f), xf = it.xf.copy(rot = rot)) else it
+                    if (it.id == s.id) it.copy(x = sx, y = sy, sc = (it.sc * zz).coerceIn(0.1f, 5f), xf = it.xf.copy(rot = rot)) else it
                 })
-                Kind.SUB -> p.copy(subStyle = p.subStyle.copy(x = sx, y = sy, size = (p.subStyle.size * z).coerceIn(0.025f, 0.15f)))
+                Kind.SUB -> p.copy(subStyle = p.subStyle.copy(x = sx, y = sy, size = (p.subStyle.size * zz).coerceIn(0.025f, 0.15f)))
                 else -> p
             }
         }

@@ -39,4 +39,4 @@ Die Web-App läuft auch auf dem PC (Chrome/Edge, installierbar). Eine eigene Win
 ## Android-Angleichung
 - Erledigt (Updates 17/18, ungetestet auf Gerät): Zeitleiste, Transform/Drehen/Zuschnitt, Vorschaurahmen, Antippen, Spurhöhe.
 - Offen: Ziehgriffe an den Ecken des Auswahlrahmens (Android nutzt Gesten + Regler), Hotkeys (nur Web), Untertitel-Engine angleichen.
-- Offen Android: Ansicht zoomen/verschieben ohne Element zu verändern, Andocken beim Größerziehen (Web hat beides).
+- Offen Android: Ziehgriffe an den Ecken (Android nutzt Gesten).

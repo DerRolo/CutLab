@@ -1,5 +1,9 @@
 # Changelog
 
+## Update 24 (Android, nicht kompiliert getestet)
+- **Zwei Finger zoomen die Ansicht**, auch wenn ein Element ausgewählt ist: Liegt die Mitte der zwei Finger **auf dem ausgewählten Element**, werden Element (Größe, Drehung) bearbeitet, sonst wird die Vorschau gezoomt und verschoben (wie Mausrad im Web).
+- **Andocken beim Größerziehen:** Kanten des Elements rasten beim Zoomen mit zwei Fingern an den Leinwandkanten ein.
+
 ## Update 23 (Web + Android; Android nicht kompiliert getestet)
 - **Seitenfenster „Eigenschaften“ richtig:** schmales Fenster (150 px) von rechts über die **volle Höhe der Vorschau**, nicht mehr als Leiste quer über das Bild. Der Knopf (Regler-Symbol) sitzt an seiner Kante, das Fenster lässt sich ein- und ausklappen. Inhalt in **Kategorien** zum Zuklappen: Transformieren (Zoom-Faktor, X, Y, Drehung) und Zuschneiden. Darunter Symbole für Zurücksetzen und Ansicht einpassen.
 - **Android hat jetzt dasselbe Seitenfenster** mit Zahlenfeldern (Wert antippen = eintippen) für Zoom, X, Y, Drehung und Zuschnitt, plus Einpassen/Füllen/90°/Zurücksetzen/Ansicht einpassen.

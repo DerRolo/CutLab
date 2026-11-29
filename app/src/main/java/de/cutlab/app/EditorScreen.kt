@@ -428,15 +428,26 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, inspector: Bool
                             if (overlay) vm.beginTransform()
                             var moved = false
                             var acc = Offset.Zero
+                            var twoMode = 0          // 0 = noch offen, 1 = Element (zwei Finger auf dem Element), 2 = Ansicht (zwei Finger daneben)
                             do {
                                 val ev = awaitPointerEvent()
                                 val zoom = ev.calculateZoom()
                                 val pan = ev.calculatePan()
                                 val rot = ev.calculateRotation()
+                                val down = ev.changes.filter { it.pressed }
                                 acc += pan
-                                if (!moved && (acc.getDistance() > touchSlop || ev.changes.count { it.pressed } > 1)) moved = true
+                                if (!moved && (acc.getDistance() > touchSlop || down.size > 1)) moved = true
+                                if (down.size > 1 && twoMode == 0) {
+                                    // Zwei Finger: liegt die Mitte auf dem ausgewaehlten Element, wird das Element bearbeitet, sonst die Ansicht gezoomt (wie Mausrad im Web)
+                                    val mx = down.map { it.position.x }.average().toFloat(); val my = down.map { it.position.y }.average().toFloat()
+                                    val px = (mx - size.width / 2f - vm.pox) / vm.pz + size.width / 2f
+                                    val py = (my - size.height / 2f - vm.poy) / vm.pz + size.height / 2f
+                                    val rb = vm.selection?.let { vm.painter.bounds[it.id] }
+                                    twoMode = if (overlay && rb != null && rb.contains(px, py)) 1 else 2
+                                }
                                 if (moved && (zoom != 1f || pan != Offset.Zero || rot != 0f)) {
-                                    if (overlay) vm.transform(pan.x / (size.width * vm.pz), pan.y / (size.height * vm.pz), zoom, rot)
+                                    val asElement = overlay && (if (down.size > 1) twoMode == 1 else true)
+                                    if (asElement) vm.transform(pan.x / (size.width * vm.pz), pan.y / (size.height * vm.pz), zoom, rot)
                                     else vm.zoomPreview(zoom, pan.x, pan.y, size.width.toFloat(), size.height.toFloat())
                                     ev.changes.forEach { if (it.positionChanged()) it.consume() }
                                 }
