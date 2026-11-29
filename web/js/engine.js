@@ -11,6 +11,7 @@ export class Engine {
     this.ac = null;
     this.painter = new Painter(mid => this.media.get(mid)?.img || null);
     this.onThumbs = () => {};
+    this.chrome = null; this.ex = 0; this.ey = 0;      // zweite Zeichenflaeche fuer Auswahlrahmen: ragt ueber die Leinwand hinaus
     this.thumbQueue = Promise.resolve();
     this.peakQueue = Promise.resolve();
     this.master = 1;          // Gesamtlautstaerke der Wiedergabe (nur zum Hoeren, nicht im Export)
@@ -170,6 +171,13 @@ export class Engine {
   videoAlpha(v, t) { return fadeFactor(v, t); }
 
   // ---- Zeichnen ----
+  setChrome(cv) { this.chrome = cv; this.cx2 = cv.getContext('2d'); }
+  /** Rand (in Bildpunkten) um die Leinwand, in dem Griffe noch sichtbar sind. */
+  setExt(ex, ey) {
+    this.ex = ex; this.ey = ey;
+    const W = this.canvas.width + 2 * ex, H = this.canvas.height + 2 * ey;
+    if (this.chrome && (this.chrome.width !== W || this.chrome.height !== H)) { this.chrome.width = W; this.chrome.height = H; }
+  }
   size(w, h) { if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; } }
 
   render(pos, p, sel, ui) {
@@ -194,7 +202,13 @@ export class Engine {
       else { const g = xform('video', v, w, h, v.aspect || 0.5625, 1); this.painter.bounds.set(v.id, xbounds(g)); }
     }
     this.painter.draw(c, w, h, pos, p);
-    if (ui) this.drawSelection(c, w, h, sel);
+    if (ui && this.chrome) {
+      const k = this.cx2; k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, this.chrome.width, this.chrome.height);
+      k.setTransform(1, 0, 0, 1, this.ex, this.ey);
+      this.drawSelection(k, w, h, sel);
+      k.setTransform(1, 0, 0, 1, 0, 0);
+    } else if (ui) this.drawSelection(c, w, h, sel);
+    else if (this.chrome) { this.cx2.setTransform(1, 0, 0, 1, 0, 0); this.cx2.clearRect(0, 0, this.chrome.width, this.chrome.height); }
   }
 
   drawVideoLike(c, kind, it, el, w, h, alpha) {
@@ -225,7 +239,8 @@ export class Engine {
     if (!b || !b.g) return null;
     const g = b.g, k = w / 360, mx = (g.l0 + g.l1) / 2, my = (g.t0 + g.t1) / 2;
     const rad0 = 17 * k, ch = this.canvas.height;
-    const P = (x, y) => { const q = xpt(g, x, y); return { x: Math.min(w - rad0, Math.max(rad0, q.x)), y: Math.min(ch - rad0, Math.max(rad0, q.y)) }; };       // Griffe bleiben im sichtbaren Bild erreichbar
+    const ex = this.ex, ey = this.ey;
+    const P = (x, y) => { const q = xpt(g, x, y); return { x: Math.min(w + ex - rad0, Math.max(rad0 - ex, q.x)), y: Math.min(ch + ey - rad0, Math.max(rad0 - ey, q.y)) }; };       // Griffe bleiben erreichbar (auch knapp ausserhalb der Leinwand)
     return { g, k, pts: { tl: P(g.l0, g.t0), tr: P(g.l1, g.t0), br: P(g.l1, g.t1), bl: P(g.l0, g.t1), l: P(g.l0, my), r: P(g.l1, my), t: P(mx, g.t0), b: P(mx, g.t1), rot: P(mx, g.t0 - 34 * k) } };
   }
   hitHandle(sel, cx, cy, w) {
@@ -240,7 +255,7 @@ export class Engine {
     const r = sel && this.painter.bounds.get(sel.id);
     if (!r) return null;
     const rad = 14 * w / 360, cl = (v, a, b) => Math.min(b, Math.max(a, v));
-    const pt = (x, y) => ({ x: cl(x, rad, w - rad), y: cl(y, rad, h - rad) });
+    const pt = (x, y) => ({ x: cl(x, rad - this.ex, w - rad + this.ex), y: cl(y, rad - this.ey, h - rad + this.ey) });
     return { r, rad, pen: pt(r.r, r.t), del: pt(r.l, r.t), close: pt(r.r, r.b) };
   }
   drawXSelection(c, w, sel) {

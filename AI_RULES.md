@@ -125,3 +125,9 @@ Eine eigene Windows-Version ist **bewusst pausiert**, weil die Web-App am PC lä
 ## 11. Leitgedanke
 
 **Der Nutzer beschreibt eine konkrete Stelle, meint aber eine allgemeine Regel.** Erkenne die Regel, übertrage sie auf beide Fassungen und halte die App einheitlich, logisch und einfach bedienbar. Ist die Reichweite unklar und die Entscheidung wichtig, stelle eine kurze, gezielte Rückfrage, statt etwas zu bauen, das nicht passt.
+
+## Vorschau-Regeln (Update 19)
+- Mausrad auf der Vorschau = Ansicht zoomen, nie das Element skalieren (Element: Umschalt + Mausrad oder Griffe/Eigenschaften).
+- Auswahlrahmen zeichnet eine eigene Fläche (`#cvx`), die über die Leinwand hinausragt; der Export zeichnet sie nie.
+- Beim Verschieben/Skalieren immer an Leinwandrand, Mitte und Hilfslinien andocken (grüne Linie zeigt es).
+- Jede Ansicht, die Platz braucht (Eigenschaften), darf auf dem Handy keine Griffe verdecken.

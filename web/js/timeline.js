@@ -133,6 +133,7 @@ export function initTimeline(root) {
     labelsBox.scrollTop = scroll.scrollTop;
     positionHead();
     if (S.pos !== lastRevealPos && performance.now() >= userScrollUntil) reveal(false);
+    updJump();
   }
 
   // ---- Abspielkopf ----
@@ -152,8 +153,23 @@ export function initTimeline(root) {
     const x = half + S.pos * ppm() - scroll.scrollLeft, w = scroll.clientWidth;
     if (x > w * 0.8 || x < 0) scroll.scrollLeft = Math.max(0, half + S.pos * ppm() - w * 0.2);
   }
-  function sync() { positionHead(); follow(); }
-  scroll.addEventListener('scroll', () => { labelsBox.scrollTop = scroll.scrollTop; }, { passive: true });
+  // Sprung-Pfeile: erscheinen nur, wenn Anfang bzw. Ende gerade nicht im Bild sind
+  const SK = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+  const jl = document.createElement('button'), jr = document.createElement('button');
+  jl.className = 'tl-jump l'; jr.className = 'tl-jump r';
+  jl.title = 'Zum Anfang springen'; jr.title = 'Zum Ende springen';
+  jl.setAttribute('aria-label', jl.title); jr.setAttribute('aria-label', jr.title);
+  jl.innerHTML = SK('M6 6h2v12H6zm3.5 6l8.5 6V6z'); jr.innerHTML = SK('M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z');
+  root.appendChild(jl); root.appendChild(jr);
+  function updJump() {
+    const x0 = scroll.scrollLeft, vw = scroll.clientWidth, endX = half + total() * ppm();
+    jl.classList.toggle('on', x0 > 24);
+    jr.classList.toggle('on', total() > 0 && endX > x0 + vw - 24);
+  }
+  jl.onclick = () => { userScrollUntil = 0; scroll.scrollLeft = 0; S.pos = 0; emit('seek'); updJump(); };
+  jr.onclick = () => { userScrollUntil = 0; S.pos = total(); emit('seek'); scroll.scrollLeft = Math.max(0, half + total() * ppm() - scroll.clientWidth * 0.8); updJump(); };
+  function sync() { positionHead(); follow(); updJump(); }
+  scroll.addEventListener('scroll', () => { labelsBox.scrollTop = scroll.scrollTop; updJump(); }, { passive: true });
   ['wheel', 'touchstart'].forEach(ev => scroll.addEventListener(ev, touchNow, { passive: true }));
   // Zeit aus Mausposition
   const timeAt = clientX => clamp((clientX - scroll.getBoundingClientRect().left + scroll.scrollLeft - half) / ppm(), 0, total());

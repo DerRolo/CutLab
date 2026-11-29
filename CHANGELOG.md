@@ -1,5 +1,13 @@
 # Changelog
 
+## Update 19 (Web)
+- **Ansicht zoomen:** Mausrad auf der Vorschau zoomt die Ansicht (Leinwand kleiner/größer, Punkt unter dem Zeiger bleibt), zwei Finger tun dasselbe, wenn sie nicht auf dem ausgewählten Element liegen. Umschalt + Mausrad = Element größer/kleiner. Abziehen neben der Leinwand verschiebt die Ansicht.
+- **Griffe außerhalb der Leinwand:** Auswahlrahmen und Griffe sind auch außerhalb des Bildes sichtbar und greifbar.
+- **Andocken:** beim Verschieben rasten Rand, Mitte und Ecken des Elements an Rand und Mitte der Leinwand ein; beim Größerziehen an einer Ecke docken die Kanten an die Leinwandkanten an (grüne Linie).
+- **Eigenschaften-Fenster** (Knopf oben rechts in der Vorschau): Zoom, Position X/Y (0 = Mitte, wie DaVinci), Drehung, Zuschnitt zum Ablesen und Eintippen. Auf dem Handy eine kompakte Leiste am unteren Rand der Vorschau.
+- **Sprung-Pfeile** an der Zeitleiste: erscheinen nur, wenn Anfang bzw. Ende nicht im Bild sind.
+- Handy: Transportleiste passt wieder auf schmale Bildschirme.
+
 ## Update 18 (Android, nicht kompiliert getestet)
 - Hauptclip, Overlay-Video und Bild: verschieben, zoomen, **drehen** (zwei Finger, rastet bei 0/45/90 Grad), **zuschneiden** (Regler), Einpassen, Füllen, Zurücksetzen. Vorschau und Export sehen gleich aus (Export per Media3 Crop + Matrix).
 - Vorschau: grauer Rahmen mit Umrandung, Formatanzeige (z. B. 9:16 · 1080x1920), leere Flächen grau (Export schwarz).

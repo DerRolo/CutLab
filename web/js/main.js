@@ -1,6 +1,7 @@
 import { S, on, emit, snap, live, change, undo, select, selectedItem, split, deleteSelected, addVideos, addOverlayVideo, addImage, addAudio, addText, newProj, loadProject, loadPresets, saveNow, setSubs, renameProject, total } from './state.js';
-import { ASPECTS, fmtTime, clamp, find, evenWords, kindOfFile, xinv, isXform } from './model.js';
+import { ASPECTS, fmtTime, clamp, find, evenWords, kindOfFile, xinv, xform, xbounds, isXform } from './model.js';
 import { Engine } from './engine.js';
+import { initInspector } from './inspector.js';
 import { initTimeline } from './timeline.js';
 import { renderPanel, openProjects, openSubList, HELP } from './panels.js';
 import { ic, infoBtn, modal, alertBox, promptBox, infoDialog, vibrate, esc } from './ui.js';
@@ -11,6 +12,8 @@ import { dbGet } from './db.js';
 
 const $ = s => document.querySelector(s);
 const engine = new Engine($('#cv'));
+{ const x = document.createElement('canvas'); x.id = 'cvx'; $('#stage').appendChild(x); engine.setChrome(x); }
+const insp = initInspector($('#insp'), $('#btnInsp'), engine, () => dirty());
 S.engine = engine;
 
 // ---------- Statische Oberflaeche ----------
@@ -20,6 +23,7 @@ $('#btnExport').innerHTML = ic('download', 20) + ' Export';
 $('#btnLoop').innerHTML = ic('repeat');
 $('#btnMaster').innerHTML = ic('volume', 22);
 $('#btnZoomOut').innerHTML = ic('zoomout');
+$('#btnInsp').innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>';
 $('#btnZoomIn').innerHTML = ic('zoomin');
 $('#btnRowH').innerHTML = ic('layers');
 $('#btnFs').innerHTML = ic('fullscreen');
@@ -78,6 +82,11 @@ function fit() {
   const s = Math.min(box.width / a.w, box.height / a.h);
   $('#cv').style.width = Math.floor(a.w * s) + 'px';
   $('#cv').style.height = Math.floor(a.h * s) + 'px';
+  const ex = Math.round(a.w * 0.35), ey = Math.round(a.h * 0.35);
+  engine.setExt(ex, ey);
+  const cx = $('#cvx'), cw = Math.floor(a.w * s), chh = Math.floor(a.h * s);
+  cx.style.width = Math.round(cw * (a.w + 2 * ex) / a.w) + 'px'; cx.style.height = Math.round(chh * (a.h + 2 * ey) / a.h) + 'px';
+  cx.style.left = -Math.round(cw * ex / a.w) + 'px'; cx.style.top = -Math.round(chh * ey / a.h) + 'px';
   const fb = $('#fmtBadge'); if (fb) fb.textContent = `${S.project.aspect} · ${a.w}×${a.h}`;
 }
 new ResizeObserver(fit).observe($('#preview'));
@@ -85,24 +94,42 @@ new ResizeObserver(fit).observe($('#preview'));
 // ---------- Vorschau: Bedienung ----------
 const pv = { z: 1, x: 0, y: 0 };
 function applyPv() {
-  if (pv.z < 1.01) { pv.z = 1; pv.x = 0; pv.y = 0; }
+  pv.z = clamp(pv.z, 0.25, 6);
+  if (Math.abs(pv.z - 1) < 0.03) { pv.z = 1; pv.x = 0; pv.y = 0; }
   $('#stage').style.transform = `translate(${pv.x}px,${pv.y}px) scale(${pv.z})`;
-  const b = $('#pzBadge'); b.hidden = pv.z <= 1.01; b.textContent = pv.z.toFixed(1) + 'x  ✕';
+  const b = $('#pzBadge'); b.hidden = pv.z === 1; b.textContent = Math.round(pv.z * 100) + '%  ✕';
 }
-$('#pzBadge').onclick = () => { pv.z = 1; applyPv(); };
+$('#pzBadge').onclick = () => { pv.z = 1; pv.x = pv.y = 0; applyPv(); };
+// Ansicht zoomen (Mausrad / zwei Finger): Punkt unter dem Zeiger bleibt stehen
+function zoomView(f, cx, cy) {
+  const r = $('#preview').getBoundingClientRect(), ox = cx - (r.left + r.width / 2), oy = cy - (r.top + r.height / 2);
+  const z0 = pv.z, z1 = clamp(z0 * f, 0.25, 6), k = z1 / z0;
+  pv.x = ox - (ox - pv.x) * k; pv.y = oy - (oy - pv.y) * k; pv.z = z1; applyPv();
+}
 const GX = [0.1, 0.382, 0.5, 0.618, 0.9], GY = [0.1, 0.382, 0.5, 0.618, 0.9];
 const guides = { on: false, sx: null, sy: null };
 const overlayKind = () => ['text', 'image', 'sub', 'video', 'clip'].includes(S.sel && S.sel.kind);
+// Rand/Mitte eines Elements (lo..hi) an 0, Mitte oder Ende der Leinwand (size) andocken; liefert Verschiebung d und Linie (Anteil)
+function edgeSnap(lo, hi, size, thr) {
+  let best = null;
+  for (const [pos, tg] of [[lo, 0], [hi, size], [(lo + hi) / 2, size / 2], [lo, size / 2], [hi, size / 2]]) {
+    const d = tg - pos;
+    if (Math.abs(d) < thr && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, line: tg / size };
+  }
+  return best;
+}
 function snapVal(v, gs) { for (const g of gs) if (Math.abs(v - g) < 0.014) return [g, g]; return [v, null]; }
 const ptrs = new Map();
 let gest = null;
 const toCanvas = (cx, cy) => { const r = $('#cv').getBoundingClientRect(); return { x: (cx - r.left) / r.width * engine.canvas.width, y: (cy - r.top) / r.height * engine.canvas.height }; };
 
-$('#cv').addEventListener('pointerdown', e => {
-  $('#cv').setPointerCapture(e.pointerId);
+const PV = $('#preview');
+PV.addEventListener('pointerdown', e => {
+  if (e.target.closest('button,.insp,select,input')) return;
+  PV.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) {
-    gest = { x0: e.clientX, y0: e.clientY, moved: false, started: false, hit: null, justSel: false };
+    gest = { x0: e.clientX, y0: e.clientY, moved: false, started: false, hit: null, justSel: false, pan: false, two: 'view' };
     const c0 = toCanvas(e.clientX, e.clientY);
     if (S.sel && isXform(S.sel.kind)) {
       const hn = engine.hitHandle(S.sel, c0.x, c0.y, engine.canvas.width);
@@ -115,7 +142,7 @@ $('#cv').addEventListener('pointerdown', e => {
       const h = engine.hit(c0.x, c0.y, S.project);
       if (h && !(S.sel && S.sel.id === h.id)) { gest.justSel = true; select({ kind: h.kind, id: h.id }); }
     }
-    const H = gest.hit ? null : engine.handles(S.sel, engine.canvas.width, engine.canvas.height);
+    const H = (gest.hit || gest.justSel) ? null : engine.handles(S.sel, engine.canvas.width, engine.canvas.height);
     if (H && !(S.sel && isXform(S.sel.kind))) {
       const c = toCanvas(e.clientX, e.clientY), r = H.rad * 1.6;
       const d = q => Math.hypot(c.x - q.x, c.y - q.y) <= r;
@@ -123,13 +150,19 @@ $('#cv').addEventListener('pointerdown', e => {
       else if (d(H.del)) gest.hit = 'del';
       else if (d(H.close)) gest.hit = 'close';
     }
-  } else if (gest) gest.moved = true;
+    // ausserhalb der Leinwand, nichts getroffen: Ansicht verschieben
+    if (!gest.hit && !gest.justSel && (c0.x < 0 || c0.y < 0 || c0.x > engine.canvas.width || c0.y > engine.canvas.height)) gest.pan = true;
+  } else if (gest) {
+    gest.moved = true;
+    const [a, b] = [...ptrs.values()], mid = toCanvas((a.x + b.x) / 2, (a.y + b.y) / 2), h = engine.hit(mid.x, mid.y, S.project);
+    gest.two = (overlayKind() && h && S.sel && h.id === S.sel.id) ? 'item' : 'view';      // zwei Finger auf dem ausgewaehlten Element = Element, sonst Ansicht
+  }
 });
 function pinchState() {
   const [a, b] = [...ptrs.values()];
   return { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, a: Math.atan2(b.y - a.y, b.x - a.x) };
 }
-$('#cv').addEventListener('pointermove', e => {
+PV.addEventListener('pointermove', e => {
   const pt = ptrs.get(e.pointerId); if (!pt || !gest) return;
   const prev = { ...pt };
   const wasTwo = ptrs.size === 2 ? pinchState() : null;
@@ -138,11 +171,12 @@ $('#cv').addEventListener('pointermove', e => {
   if (ptrs.size === 1) {
     if (!gest.moved && Math.hypot(pt.x - gest.x0, pt.y - gest.y0) > 8) gest.moved = true;
     if (gest.moved && gest.hit && gest.hit.startsWith('x:')) dragHandle(gest.hit.slice(2), toCanvas(pt.x, pt.y));
+    else if (gest.moved && gest.pan) { pv.x += pt.x - prev.x; pv.y += pt.y - prev.y; applyPv(); }
     else if (gest.moved && !gest.hit && overlayKind()) moveSelected((pt.x - prev.x) / r.width, (pt.y - prev.y) / r.height);
   } else if (ptrs.size === 2 && wasTwo) {
     const now = pinchState(), z = wasTwo.d > 0 ? now.d / wasTwo.d : 1;
-    if (overlayKind()) { scaleSelected(z); if (S.sel && isXform(S.sel.kind)) rotateSelected((now.a - wasTwo.a) * 180 / Math.PI); moveSelected((now.cx - wasTwo.cx) / r.width, (now.cy - wasTwo.cy) / r.height); }
-    else { pv.z = clamp(pv.z * z, 1, 5); pv.x += now.cx - wasTwo.cx; pv.y += now.cy - wasTwo.cy; applyPv(); }
+    if (gest.two === 'item') { scaleSelected(z); if (S.sel && isXform(S.sel.kind)) rotateSelected((now.a - wasTwo.a) * 180 / Math.PI); moveSelected((now.cx - wasTwo.cx) / r.width, (now.cy - wasTwo.cy) / r.height); }
+    else { zoomView(z, now.cx, now.cy); pv.x += now.cx - wasTwo.cx; pv.y += now.cy - wasTwo.cy; applyPv(); }
   }
   dirty();
 });
@@ -157,6 +191,7 @@ function endPtr(e) {
       if (g.hit === 'pen') editSelectedText(false);
       else if (g.hit === 'del') deleteSelected();
       else if (g.hit === 'close') select(null);
+      else if (g.pan) { /* neben die Leinwand getippt */ }
       else if (g.hit && g.hit.startsWith('x:')) { /* Griff nur angetippt */ }
       else if (g.justSel) { /* gerade ausgewaehlt: Auswahl bleibt */ }
       else {
@@ -168,8 +203,8 @@ function endPtr(e) {
     }
   }
 }
-$('#cv').addEventListener('pointerup', endPtr);
-$('#cv').addEventListener('pointercancel', endPtr);
+PV.addEventListener('pointerup', endPtr);
+PV.addEventListener('pointercancel', endPtr);
 let raw = null;
 function moveSelected(dx, dy) {
   const it = selectedItem(); if (!it) return;
@@ -177,7 +212,17 @@ function moveSelected(dx, dy) {
   if (!raw || raw.id !== S.sel.id) raw = { id: S.sel.id, x: tgt.x ?? 0.5, y: tgt.y ?? 0.5 };
   const lo = isXform(S.sel.kind) ? -0.5 : 0, hi = isXform(S.sel.kind) ? 1.5 : 1;
   raw.x = clamp(raw.x + dx, lo, hi); raw.y = clamp(raw.y + dy, lo, hi);
-  const [x, gx] = snapVal(raw.x, GX), [y, gy] = snapVal(raw.y, GY);
+  // Andocken: Rand, Mitte und Ecken des Elements an Rand und Mitte der Leinwand; sonst an die Hilfslinien
+  let x = raw.x, y = raw.y, gx = null, gy = null;
+  const b = engine.painter.bounds.get(S.sel.id), W = engine.canvas.width, H = engine.canvas.height;
+  if (b) {
+    const dx = (raw.x - (tgt.x ?? 0.5)) * W, dy = (raw.y - (tgt.y ?? 0.5)) * H, thr = 0.02 * W;
+    const ex = edgeSnap(b.l + dx, b.r + dx, W, thr), ey = edgeSnap(b.t + dy, b.b + dy, H, thr);
+    if (ex) { x = raw.x + ex.d / W; gx = ex.line; }
+    if (ey) { y = raw.y + ey.d / H; gy = ey.line; }
+  }
+  if (gx == null) [x, gx] = snapVal(raw.x, GX);
+  if (gy == null) [y, gy] = snapVal(raw.y, GY);
   if ((gx != null && guides.sx !== gx) || (gy != null && guides.sy !== gy)) vibrate(8);
   guides.on = true; guides.sx = gx; guides.sy = gy;
   live(() => { tgt.x = x; tgt.y = y; });
@@ -205,7 +250,18 @@ function dragHandle(hn, p) {
       it.rot = Math.round(a * 10) / 10;
     } else if (hn.length === 2) {
       const d0 = Math.hypot(gest.p0.x - g.cx, gest.p0.y - g.cy) || 1, k = Math.hypot(p.x - g.cx, p.y - g.cy) / d0;
-      if (kind === 'clip') it.sc = clamp(gest.v0 * k, 0.05, 8); else it.scale = clamp(gest.v0 * k, 0.05, 4);
+      const lim = kind === 'clip' ? [0.05, 8] : [0.05, 4], key = kind === 'clip' ? 'sc' : 'scale';
+      let val = clamp(gest.v0 * k, lim[0], lim[1]);
+      // Andocken: Kanten des Bildes an die Kanten der Leinwand
+      const W = engine.canvas.width, H = engine.canvas.height, thr = 0.02 * W;
+      it[key] = val;
+      const bb = xbounds(xform(kind, it, W, H, g.vw, g.vh));
+      let best = null;
+      const tryE = (edge, target, c, line, axis) => { const den = Math.abs(edge - c); if (den < 1) return; const f = Math.abs(target - c) / den, d = Math.abs(edge - target); if (d < thr && (!best || d < best.d)) best = { f, d, line, axis }; };
+      tryE(bb.l, 0, g.cx, 0, 'x'); tryE(bb.r, W, g.cx, 1, 'x'); tryE(bb.t, 0, g.cy, 0, 'y'); tryE(bb.b, H, g.cy, 1, 'y');
+      guides.on = true; guides.sx = guides.sy = null;
+      if (best) { val = clamp(val * best.f, lim[0], lim[1]); if (best.axis === 'x') guides.sx = best.line; else guides.sy = best.line; }
+      it[key] = val;
     } else {
       const q = xinv(g, p.x, p.y), MIN = 0.05;
       if (hn === 'l') it.cl = clamp((q.x + g.FW / 2) / g.FW, 0, 1 - (it.cr || 0) - MIN);
@@ -216,8 +272,15 @@ function dragHandle(hn, p) {
   });
 }
 // Mausrad ueber der Vorschau: ausgewaehltes Element groesser/kleiner
-$('#cv').addEventListener('wheel', e => { if (!overlayKind()) return; e.preventDefault(); scaleSelected(e.deltaY < 0 ? 1.06 : 1 / 1.06); dirty(); }, { passive: false });
-$('#cv').addEventListener('pointerdown', () => { raw = null; }, true);
+// Mausrad = Ansicht zoomen (wie DaVinci); Umschalt + Mausrad = ausgewaehltes Element groesser/kleiner
+PV.addEventListener('wheel', e => {
+  if (e.target.closest('.insp')) return;
+  e.preventDefault();
+  const up = e.deltaY < 0;
+  if (e.shiftKey && overlayKind()) scaleSelected(up ? 1.06 : 1 / 1.06); else zoomView(up ? 1.12 : 1 / 1.12, e.clientX, e.clientY);
+  dirty();
+}, { passive: false });
+PV.addEventListener('pointerdown', () => { raw = null; }, true);
 function drawGuides() {
   if (!guides.on) return;
   const c = engine.c, w = engine.canvas.width, h = engine.canvas.height;
@@ -253,7 +316,7 @@ $('#btnFs').onclick = () => setFs(true);
 $('#btnFsExit').onclick = () => setFs(false);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('fs')) setFs(false); });
 
-let last = performance.now(), lastLabel = '';
+let last = performance.now(), lastLabel = '', lastInsp = 0;
 function frame(now) {
   const dt = Math.min(100, now - last); last = now;
   if (S.playing && !S.hold) {
@@ -271,6 +334,7 @@ function frame(now) {
     engine.render(S.pos, S.project, S.sel, !S.exporting);
     if (!S.exporting) drawGuides();
   }
+  if (now - lastInsp > 120) { lastInsp = now; insp.refresh(); }
   const lbl = `${fmtTime(S.pos)} / ${fmtTime(total())}`;
   if (lbl !== lastLabel) { $('#timeLbl').textContent = lbl; lastLabel = lbl; }
   requestAnimationFrame(frame);
@@ -462,7 +526,7 @@ export const SHORTCUTS = [
   ['Wiedergabe', [['Leertaste', 'Abspielen / Anhalten'], ['K', 'Anhalten'], ['L', 'Abspielen'], ['J', '1 Sekunde zurück'], ['Umschalt + L', 'Wiederholen an/aus'], ['Pos1 / Ende', 'Zum Anfang / zum Ende']]],
   ['Navigation', [['← / →', 'Ein Bild zurück / vor'], ['Umschalt + ← / →', '1 Sekunde zurück / vor'], ['↑ / ↓', 'Vorheriger / nächster Schnittpunkt'], ['Mausrad auf der Zeitleiste', 'Zeitleiste schieben'], ['Maus gedrückt halten + ziehen', 'Zeitleiste schieben (auch während des Abspielens)']]],
   ['Bearbeiten', [['S oder Strg + B', 'Am Abspielpunkt schneiden'], ['Entf / Rücktaste', 'Ausgewähltes löschen'], ['Strg + Z', 'Rückgängig'], ['Esc', 'Auswahl aufheben / Vollbild beenden'], ['Strg + S', 'Projekt speichern'], ['Strg + E', 'Exportieren']]],
-  ['Ansicht', [['+ / −', 'Zeitleiste vergrößern / verkleinern'], ['Strg + Mausrad', 'Zeitleiste zoomen'], ['Umschalt + Z', 'Ganzen Film einpassen'], ['[ / ]', 'Spuren niedriger / höher'], ['F', 'Vollbild-Vorschau']]]
+  ['Ansicht', [['Mausrad auf der Vorschau', 'Ansicht zoomen (Leinwand kleiner/größer)'], ['Umschalt + Mausrad (Vorschau)', 'Ausgewähltes Element größer/kleiner'], ['+ / −', 'Zeitleiste vergrößern / verkleinern'], ['Strg + Mausrad', 'Zeitleiste zoomen'], ['Umschalt + Z', 'Ganzen Film einpassen'], ['[ / ]', 'Spuren niedriger / höher'], ['F', 'Vollbild-Vorschau']]]
 ];
 export const shortcutText = () => SHORTCUTS.map(([h, l]) => h + '\n' + l.map(([k, d]) => '  ' + k + '  –  ' + d).join('\n')).join('\n\n');
 document.addEventListener('keydown', e => {
