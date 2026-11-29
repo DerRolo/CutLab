@@ -10,7 +10,7 @@ let subTab = 0;
 const dots = (key, cur, cols) => `<span class="dots" data-key="${key}">${cols.map(c => `<button class="dot${c === cur ? ' on' : ''}${c === 'none' ? ' none' : ''}" data-c="${c}" style="background:${c === 'none' ? 'transparent' : c}">${c === 'none' ? '✕' : ''}</button>`).join('')}</span>`;
 const colorRow = (label, key, cur, cols) => `<div class="row"><span class="rl">${label}</span>${dots(key, cur, cols)}</div>`;
 const sizeRow = (label, key, v, lo, hi) => `<div class="row"><span class="rl">${label}</span><input type="range" class="rng" data-size="${key}" min="${lo}" max="${hi}" step="${(hi - lo) / 200}" value="${v}"><button class="val" data-sizeval="${key}" data-lo="${lo}" data-hi="${hi}">${Math.round(v * 1000)}</button></div>`;
-const volRow = (db, id = 'vol') => `<div class="row vol"><span class="vi">${ic('volume', 20)}</span><input type="range" class="rng" id="${id}" min="-60" max="12" step="0.5" value="${clamp(db, -60, 12)}"><button class="val db" id="${id}v">${dbLabel(db)}</button>${infoBtn('Lautstärke', '0 dB = Originallautstärke. Negativ = leiser, positiv = lauter (bis +12 dB). −60 dB = aus.\nDen Wert rechts antippen und genau eintippen, oder den Regler zweimal antippen für 0 dB.')}</div>`;
+const volRow = (db, id = 'vol') => `<div class="row vol"><button class="vi vmute" id="${id}m" title="Stumm / wieder laut">${ic(db <= -60 ? 'volumeoff' : 'volume', 20)}</button><input type="range" class="rng" id="${id}" min="-60" max="12" step="0.5" value="${clamp(db, -60, 12)}"><button class="val db" id="${id}v">${dbLabel(db)}</button>${infoBtn('Lautstärke', '0 dB = Originallautstärke. Negativ = leiser, positiv = lauter (bis +12 dB). −60 dB = aus.\nDen Wert rechts antippen und genau eintippen, oder den Regler zweimal antippen für 0 dB.')}</div>`;
 const FADES = [[0, 'Aus'], [300, '0,3 s'], [600, '0,6 s'], [1000, '1 s'], [2000, '2 s']];
 const FADE_INFO = 'Einblenden / Ausblenden: Lautstärke (und bei Videos das Bild) wird am Anfang bzw. Ende weich hoch- oder heruntergeregelt.\nDu kannst auch die weißen Punkte oben im ausgewählten Element in der Timeline ziehen.';
 const fadeRow = (label, act, cur) => `<div class="row"><span class="rl">${label}</span><div class="chips">${FADES.map(([ms, l]) => chip(l, cur === ms, act, `data-ms="${ms}"`)).join('')}</div></div>`;
@@ -88,7 +88,15 @@ function bindDots(el, set) {
 function bindSize(el, set) {
   el.querySelectorAll('[data-size]').forEach(r => {
     const lab = el.querySelector(`[data-sizeval="${r.dataset.size}"]`);
-    r.oninput = () => { live(() => set(r.dataset.size, +r.value)); if (lab) lab.textContent = Math.round(r.value * 1000); };
+    const mb = el.querySelector('#volm');
+  const icon = db => { if (mb) mb.innerHTML = ic(db <= -60 ? 'volumeoff' : 'volume', 20); };
+  if (mb) mb.onclick = () => {
+    const cur = get();
+    let db;
+    if (cur > -60) { beforeMute = cur; db = -60; } else db = beforeMute > -60 ? beforeMute : 0;
+    live(() => set(db)); r.value = clamp(db, -60, 12); lab.textContent = dbLabel(db); icon(db);
+  };
+  r.oninput = () => { live(() => set(r.dataset.size, +r.value)); if (lab) lab.textContent = Math.round(r.value * 1000); };
   });
   el.querySelectorAll('[data-sizeval]').forEach(b => b.onclick = async () => {
     const lo = Math.round(b.dataset.lo * 1000), hi = Math.round(b.dataset.hi * 1000);
@@ -97,10 +105,11 @@ function bindSize(el, set) {
     if (v != null && !isNaN(n)) { const val = clamp(n, lo, hi) / 1000; live(() => set(b.dataset.sizeval, val)); b.textContent = Math.round(val * 1000); const r = el.querySelector(`[data-size="${b.dataset.sizeval}"]`); if (r) r.value = val; }
   });
 }
+let beforeMute = 0;
 function bindVol(el, get, set) {
   const r = el.querySelector('#vol'), lab = el.querySelector('#volv');
   if (!r) return;
-  r.oninput = () => { const db = Math.round(+r.value * 2) / 2; live(() => set(db)); lab.textContent = dbLabel(db); };
+  r.oninput = () => { const db = Math.round(+r.value * 2) / 2; live(() => set(db)); lab.textContent = dbLabel(db); icon(db); };
   r.ondblclick = () => { live(() => set(0)); r.value = 0; lab.textContent = dbLabel(0); };
   let lastTap = 0;
   r.addEventListener('pointerup', () => { const n = Date.now(); if (n - lastTap < 400) r.ondblclick(); lastTap = n; });

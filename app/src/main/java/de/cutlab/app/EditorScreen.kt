@@ -785,6 +785,8 @@ private fun GapCover(vm: EditorViewModel) {
 private fun dbLabel(db: Float): String = if (db <= -60f) "Aus" else (if (db > 0f) "+" else "") + "%.1f dB".format(db)
 
 /** Lautstaerke: Schieberegler (-60 bis +12 dB) und Wert in dB, der sich antippen und eintippen laesst. */
+private var beforeMute = 0f
+
 @Composable
 private fun VolumeRow(db: Float, onChange: (Float) -> Unit) {
     var dialog by remember { mutableStateOf(false) }
@@ -792,7 +794,12 @@ private fun VolumeRow(db: Float, onChange: (Float) -> Unit) {
     var lastTap by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.VolumeUp, "Lautstärke", tint = Color.White, modifier = Modifier.size(20.dp))
+        Box(Modifier.size(36.dp).clickable {
+            // Lautsprecher: stumm schalten; noch mal tippen = alte Lautstaerke zurueck
+            if (db > -60f) { beforeMute = db; change(-60f) } else change(if (beforeMute > -60f) beforeMute else 0f)
+        }, contentAlignment = Alignment.Center) {
+            Icon(if (db <= -60f) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "Stumm schalten", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
         Slider(
             db, { onChange((it * 2f).roundToInt() / 2f) }, valueRange = -60f..12f,
             modifier = Modifier.weight(1f).height(56.dp).padding(horizontal = 6.dp).pointerInput(Unit) {
