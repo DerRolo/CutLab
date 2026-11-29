@@ -6,12 +6,12 @@ Stand: Version 1.x. Reihenfolge = grobe Priorität. Nichts hiervon ist versproch
 - [ ] Alle bisherigen Neuerungen im echten Einsatz testen und Fehler beheben (Export mit Overlays, Lücken, Lautstärke)
 - [ ] Höhe der Timeline merken (auch nach App-Neustart)
 - [ ] Sprachmodelle vorab laden (Einstellung: „Alle Sprachen jetzt laden“)
-- [ ] Wellenform bei Musik und Ton
 - [ ] Untertitel genauer am Ton ausrichten (Stille am Anfang/Ende sauber erkennen)
 - [ ] Mehrere Untertitel-Stile gleichzeitig (z. B. pro Sprecher)
 
 ## Danach
-- [ ] Übergänge zwischen Clips (Überblenden, Wischen)
+- [ ] Echte Überblendung zweier Clips (Bilder ineinander) und Wischen; Ein-/Ausblenden für Text und Bilder
+- [ ] Wellenform auch bei Video-Clips
 - [ ] Geschwindigkeit pro Clip (Zeitlupe/Zeitraffer)
 - [ ] Filter und Farbkorrektur (Helligkeit, Kontrast, Sättigung)
 - [ ] Mehr Schriftarten und Textanimationen
@@ -29,7 +29,7 @@ Stand: Version 1.x. Reihenfolge = grobe Priorität. Nichts hiervon ist versproch
 - [ ] Web-Version im echten Einsatz testen (iPhone/Safari, Chrome, Firefox), besonders Export und Untertitel
 - [ ] Export schneller als Echtzeit (WebCodecs) und in 1080p
 - [ ] Feinmodus beim Kürzen und Namensliste für Untertitel (wie in der Android-App)
-- [ ] Vorschaubilder und Wellenform für Musik
+- [ ] Vorschaubilder für Video-Clips mit Wellenform
 - [ ] Projekte als Datei sichern und zwischen Android und Web austauschen
 
 ## Geparkt: Windows-Version

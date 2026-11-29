@@ -54,6 +54,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 .item .thumbs i{position:absolute;top:0;bottom:0;width:48px;background-size:cover;background-position:center}
 .item .lbl{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;padding:0 4px;white-space:nowrap;overflow:hidden;pointer-events:none}
 .item .lbl.on-thumb{right:auto;max-width:100%;background:#0009;margin:5px 0 0 3px;height:20px;padding:0 4px;border-radius:4px;bottom:auto}
+.wave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:6px}
+.fk{position:absolute;top:2px;width:16px;height:16px;margin:-1px;border-radius:50%;background:#fff;border:3px solid #4dd0b8;touch-action:none;z-index:4;cursor:ew-resize}
+.fk.fl{transform:translateX(-50%)}.fk.fr{transform:translateX(50%)}
 .handle{position:absolute;top:0;bottom:0;background:#ffffffe6;color:#202020;display:flex;align-items:center;justify-content:center;font-size:20px;touch-action:none;z-index:3;cursor:ew-resize}
 .handle.hl{left:0;border-radius:6px 0 0 6px}.handle.hr{right:0;border-radius:0 6px 6px 0}
 .guide{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#ffeb3b;pointer-events:none;z-index:4}

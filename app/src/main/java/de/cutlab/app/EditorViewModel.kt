@@ -37,6 +37,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val images = ImageCache(app)
     val painter = OverlayPainter({ images.get(it) })
     val thumbs = ThumbCache(app)
+    val waves = WaveCache(app)
 
     var project by mutableStateOf(Project()); private set
     var undoCount by mutableIntStateOf(0); private set      // muss VOR dem init-Block stehen
@@ -117,7 +118,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() { saveNow(); engine.release(); thumbs.release() }
+    override fun onCleared() { saveNow(); engine.release(); thumbs.release(); waves.release() }
 
     private fun nid() = nextId++
     private fun snap() { undoStack.addLast(project); if (undoStack.size > 50) undoStack.removeFirst(); undoCount = undoStack.size }
@@ -363,8 +364,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (c == null) { message = "Playhead an die Stelle setzen, an der geschnitten werden soll."; return }
         snap()
         val cut = c.inMs + (posMs - c.startMs)
-        val l = c.copy(outMs = cut)
-        val r = c.copy(id = nid(), inMs = cut, startMs = posMs)
+        val l = c.copy(outMs = cut, fadeOutMs = 0)
+        val r = c.copy(id = nid(), inMs = cut, startMs = posMs, fadeInMs = 0)
         set(project.copy(clips = cs.map { if (it.id == c.id) l else it } + r), true)
         selection = Selection(Kind.CLIP, r.id)
     }
@@ -504,6 +505,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setVideoGain(id: Long, db: Float) = live { p -> p.copy(videos = p.videos.map { if (it.id == id) it.copy(gainDb = db) else it }) }
     fun setVideoScale(id: Long, v: Float) = live { p -> p.copy(videos = p.videos.map { if (it.id == id) it.copy(scale = v) else it }) }
     fun setVideoMuted(id: Long, m: Boolean) { snap(); project = project.copy(videos = project.videos.map { if (it.id == id) it.copy(muted = m) else it }) }
+    fun setFade(k: Kind, id: Long, fin: Long, fout: Long) {
+        snap()
+        project = when (k) {
+            Kind.CLIP -> project.copy(clips = project.clips.map { if (it.id == id) it.copy(fadeInMs = fin.coerceIn(0, it.durMs), fadeOutMs = fout.coerceIn(0, it.durMs)) else it })
+            Kind.AUDIO -> project.copy(audios = project.audios.map { if (it.id == id) it.copy(fadeInMs = fin.coerceIn(0, it.durMs), fadeOutMs = fout.coerceIn(0, it.durMs)) else it })
+            else -> project
+        }
+    }
+
+    /** Uebergang zwischen dem Clip und seinem Nachbarn: Aus-/Einblenden ueber Schwarz mit gleicher Laenge (0 = hart). */
+    fun setTransition(id: Long, ms: Long) {
+        val cs = project.clips.sortedBy { it.startMs }
+        val i = cs.indexOfFirst { it.id == id }
+        if (i < 0) return
+        snap()
+        val a = cs[i]
+        val b = cs.getOrNull(i + 1)
+        project = project.copy(clips = project.clips.map {
+            when {
+                it.id == a.id -> it.copy(fadeOutMs = minOf(ms, it.durMs))
+                b != null && it.id == b.id -> it.copy(fadeInMs = minOf(ms, it.durMs))
+                else -> it
+            }
+        })
+    }
+
     fun setVideoFade(id: Long, ms: Long) { snap(); project = project.copy(videos = project.videos.map { if (it.id == id) it.copy(fadeMs = ms) else it }) }
     fun setVideoTrack(id: Long, t: Int) { snap(); project = project.copy(videos = project.videos.map { if (it.id == id) it.copy(track = t) else it }) }
     /** Deckkraft eines Overlay-Videos zum aktuellen Zeitpunkt (Ein-/Ausblenden). */

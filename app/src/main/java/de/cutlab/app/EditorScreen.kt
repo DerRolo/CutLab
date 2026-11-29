@@ -603,13 +603,51 @@ private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPreset
                 }
                 Kind.CLIP -> p.clips.find { it.id == sel.id }?.let { c ->
                     if (c.hasAudio) VolumeRow(c.gainDb) { vm.setClipGain(c.id, it) } else Text("Dieser Clip hat keinen Ton.", color = Color.Gray, fontSize = 11.sp)
+                    FadeRows(c.fadeInMs, c.fadeOutMs) { fi, fo -> vm.setFade(Kind.CLIP, c.id, fi, fo) }
+                    TransitionRow(vm, c)
                 }
                 Kind.AUDIO -> p.audios.find { it.id == sel.id }?.let { a ->
                     Text(a.name, color = Color.Gray, fontSize = 11.sp, maxLines = 1)
                     VolumeRow(a.gainDb) { vm.setAudioGain(a.id, it) }
+                    FadeRows(a.fadeInMs, a.fadeOutMs) { fi, fo -> vm.setFade(Kind.AUDIO, a.id, fi, fo) }
                 }
             }
         }
+    }
+}
+
+private val FADE_STEPS = listOf(0L to "Aus", 500L to "0,5 s", 1000L to "1 s", 2000L to "2 s")
+
+/** Einblenden / Ausblenden fuer Bild und Ton eines Elements. */
+@Composable
+private fun FadeRows(fin: Long, fout: Long, onChange: (Long, Long) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Text("Einblenden", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(78.dp))
+        FADE_STEPS.forEach { (ms, label) ->
+            FilterChip(selected = fin == ms, onClick = { onChange(ms, fout) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+        }
+        InfoButton("Ein-/Ausblenden", "Einblenden: Das Element startet leise (und bei Video aus Schwarz) und wird dann normal. Ausblenden: am Ende wird es leiser bzw. schwarz. In der Zeitleiste siehst du die Blende als dunkles Dreieck. Gilt für Vorschau und Export.")
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Text("Ausblenden", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(78.dp))
+        FADE_STEPS.forEach { (ms, label) ->
+            FilterChip(selected = fout == ms, onClick = { onChange(fin, ms) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+        }
+    }
+}
+
+/** Uebergang vom Clip zum naechsten: ueber Schwarz aus- und einblenden. */
+@Composable
+private fun TransitionRow(vm: EditorViewModel, c: Clip) {
+    val cs = vm.project.clips.sortedBy { it.startMs }
+    val next = cs.getOrNull(cs.indexOfFirst { it.id == c.id } + 1) ?: return
+    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Text("Übergang", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(78.dp))
+        listOf(0L to "Hart", 400L to "Kurz", 800L to "Mittel", 1500L to "Lang").forEach { (ms, label) ->
+            val on = c.fadeOutMs == ms && next.fadeInMs == ms
+            FilterChip(selected = on, onClick = { vm.setTransition(c.id, ms) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+        }
+        InfoButton("Übergang", "Blendet diesen Clip am Ende nach Schwarz aus und den nächsten Clip daraus wieder ein (Abblende). \"Hart\" = direkter Schnitt. Eine echte Überblendung beider Bilder ineinander kommt später.")
     }
 }
 

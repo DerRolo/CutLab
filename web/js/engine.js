@@ -1,5 +1,5 @@
 // Vorschau-Engine: spielt Videos/Ton synchron zur Zeitleiste und zeichnet alles auf eine Canvas.
-import { dbToLin, kindOfFile } from './model.js';
+import { dbToLin, kindOfFile, fadeFactor } from './model.js';
 import { Painter } from './painter.js';
 
 export class Engine {
@@ -12,6 +12,7 @@ export class Engine {
     this.painter = new Painter(mid => this.media.get(mid)?.img || null);
     this.onThumbs = () => {};
     this.thumbQueue = Promise.resolve();
+    this.peakQueue = Promise.resolve();
     this.master = 1;          // Gesamtlautstaerke der Wiedergabe (nur zum Hoeren, nicht im Export)
     this.spkOn = true;
   }
@@ -37,9 +38,35 @@ export class Engine {
       if (kind === 'video') { m.w = el.videoWidth; m.h = el.videoHeight; }
     }
     this.media.set(mid, m);
+    if (kind !== 'image') this.ensurePeaks(mid);
     return m;
   }
   removeMedia(mid) { const m = this.media.get(mid); if (m) { URL.revokeObjectURL(m.url); this.media.delete(mid); } }
+
+  // Tonkurve (Peaks) fuer die Zeitleiste: pro 50 ms der groesste Ausschlag, im Hintergrund berechnet
+  ensurePeaks(mid) {
+    const m = this.media.get(mid);
+    if (!m || m.peaksState) return;
+    m.peaksState = 'queued';
+    this.peakQueue = this.peakQueue.then(() => this.makePeaks(m)).catch(() => {});
+  }
+  async makePeaks(m) {
+    m.peaksState = 'running';
+    try {
+      if (m.blob.size > 600e6) throw new Error('zu gross');
+      const ab = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(await m.blob.arrayBuffer());
+      const chs = []; for (let c = 0; c < ab.numberOfChannels; c++) chs.push(ab.getChannelData(c));
+      const B = 400, n = Math.ceil(ab.length / B), pk = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let mx = 0; const e = Math.min(ab.length, (i + 1) * B);
+        for (const ch of chs) for (let j = i * B; j < e; j++) { const v = Math.abs(ch[j]); if (v > mx) mx = v; }
+        pk[i] = mx;
+      }
+      m.peaks = pk; m.peakMs = 50;
+    } catch (e) { m.peaks = null; }
+    m.peaksState = 'done';
+    this.onThumbs();
+  }
 
   // Vorschaubilder fuer die Zeitleiste (im Hintergrund, nacheinander)
   ensureThumbs(mid) {
@@ -125,7 +152,7 @@ export class Engine {
       const e = this.entry(it, kind === 'audio' ? 'audio' : 'video');
       if (!e) continue;
       const on = pos >= it.startMs && pos < it.startMs + it.durMs;
-      const g = kind === 'video' && it.muted ? 0 : dbToLin(it.gainDb || 0);
+      const g = (kind === 'video' && it.muted ? 0 : dbToLin(it.gainDb || 0)) * fadeFactor(it, pos);
       if (e.gain) e.gain.gain.value = g;
       if (!on) { if (!e.el.paused) e.el.pause(); continue; }
       const target = (it.inMs + (pos - it.startMs)) / 1000;
@@ -140,10 +167,7 @@ export class Engine {
   }
   pauseAll() { this.els.forEach(e => { if (!e.el.paused) e.el.pause(); }); }
 
-  videoAlpha(v, t) {
-    if (!v.fadeMs) return 1;
-    return Math.max(0, Math.min(1, (t - v.startMs) / v.fadeMs, (v.startMs + v.durMs - t) / v.fadeMs));
-  }
+  videoAlpha(v, t) { return fadeFactor(v, t); }
 
   // ---- Zeichnen ----
   size(w, h) { if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; } }
@@ -160,6 +184,8 @@ export class Engine {
         const vw = e.el.videoWidth || 1, vh = e.el.videoHeight || 1;
         const s = Math.min(w / vw, h / vh);
         c.drawImage(e.el, (w - vw * s) / 2, (h - vh * s) / 2, vw * s, vh * s);
+        const f = fadeFactor(clip, pos);
+        if (f < 1) { c.fillStyle = `rgba(0,0,0,${1 - f})`; c.fillRect(0, 0, w, h); }     // Ein-/Ausblenden ueber Schwarz
       }
     }
     // Overlay-Videos

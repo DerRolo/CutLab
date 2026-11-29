@@ -6,6 +6,19 @@ export const uid = () => Date.now() * 1000 + (_n++ % 1000);
 export const dbToLin = db => (db <= -60 ? 0 : Math.pow(10, db / 20));
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const dbLabel = db => (db <= -60 ? 'Aus' : (db > 0 ? '+' : '') + db.toFixed(1) + ' dB');
+// Ein-/Ausblenden (Fade): Overlay-Videos haben fadeMs (beide Seiten), Clips und Ton fadeInMs/fadeOutMs
+export const fadeInOf = it => (it.fadeMs != null ? it.fadeMs : it.fadeInMs || 0);
+export const fadeOutOf = it => (it.fadeMs != null ? it.fadeMs : it.fadeOutMs || 0);
+export function fadeFactor(it, t) {
+  const fi = fadeInOf(it), fo = fadeOutOf(it);
+  let f = 1;
+  if (fi > 0) f = Math.min(f, (t - it.startMs) / fi);
+  if (fo > 0) f = Math.min(f, (it.startMs + it.durMs - t) / fo);
+  return Math.max(0, Math.min(1, f));
+}
+export function setFadeOn(it, side, ms) {
+  if (it.fadeMs != null) it.fadeMs = ms; else if (side === 'l') it.fadeInMs = ms; else it.fadeOutMs = ms;
+}
 export function fmtTime(ms) {
   ms = Math.max(0, Math.round(ms));
   return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;

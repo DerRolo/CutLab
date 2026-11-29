@@ -22,8 +22,8 @@ class PreviewEngine(private val ctx: Context) {
     private var lastIdx = -2
 
     /** Lautstaerke: bis 0 dB ueber den Player, darueber mit dem Lautstaerke-Verstaerker des Handys (hoerbar wie im Export). */
-    private fun applyGain(p: ExoPlayer, db: Float, muted: Boolean) {
-        val lin = if (muted) 0f else minOf(1f, dbToLinear(db))
+    private fun applyGain(p: ExoPlayer, db: Float, muted: Boolean, fade: Float = 1f) {
+        val lin = if (muted) 0f else minOf(1f, dbToLinear(db)) * fade
         if (p.volume != lin) p.volume = lin
         val mb = if (!muted && db > 0f) (db * 100).toInt() else 0
         if (lastMb[p] == mb) return
@@ -70,7 +70,8 @@ class PreviewEngine(private val ctx: Context) {
             lastPos = pos; lastIdx = -1
             return
         }
-        applyGain(player, gains[sorted[i].id] ?: sorted[i].gainDb, false)
+        val cc = sorted[i]
+        applyGain(player, gains[cc.id] ?: cc.gainDb, false, fadeFactor(pos - cc.startMs, cc.durMs, cc.fadeInMs, cc.fadeOutMs))
         if (!playing && !player.playWhenReady && pos == lastPos && i == lastIdx) return
         lastPos = pos; lastIdx = i
         val c = sorted[i]
@@ -86,8 +87,8 @@ class PreviewEngine(private val ctx: Context) {
             val ap = audio.getOrPut(a.id) {
                 ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(a.uri)); prepare() }
             }
-            applyGain(ap, a.gainDb, false)
             val inside = pos >= a.startMs && pos < a.startMs + a.durMs
+            applyGain(ap, a.gainDb, false, if (inside) fadeFactor(pos - a.startMs, a.durMs, a.fadeInMs, a.fadeOutMs) else 1f)
             if (playing && inside) {
                 val want = a.inMs + (pos - a.startMs)
                 if (!ap.isPlaying) { ap.seekTo(want); ap.play() }
@@ -110,8 +111,8 @@ class PreviewEngine(private val ctx: Context) {
         for (v in items) {
             if (v.id !in live) continue
             val pl = videoPlayer(v)
-            applyGain(pl, v.gainDb, v.muted)
             val inside = pos >= v.startMs && pos < v.startMs + v.durMs
+            applyGain(pl, v.gainDb, v.muted, if (inside) fadeFactor(pos - v.startMs, v.durMs, v.fadeMs, v.fadeMs) else 1f)
             val want = v.inMs + (pos - v.startMs).coerceAtLeast(0L)
             if (playing && inside) {
                 if (!pl.isPlaying) { pl.seekTo(want); pl.play() }

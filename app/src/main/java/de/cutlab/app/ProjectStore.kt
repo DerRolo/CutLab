@@ -59,7 +59,7 @@ object ProjectStore {
         })
         put("clips", arr(p.clips) {
             JSONObject().put("id", it.id).put("uri", it.uri).put("src", it.srcDurMs).put("in", it.inMs).put("out", it.outMs)
-                .put("start", it.startMs).put("aspect", it.aspect.toDouble()).put("hasAudio", it.hasAudio).put("gain", it.gainDb.toDouble())
+                .put("start", it.startMs).put("aspect", it.aspect.toDouble()).put("hasAudio", it.hasAudio).put("gain", it.gainDb.toDouble()).put("fin", it.fadeInMs).put("fout", it.fadeOutMs)
         })
         put("texts", arr(p.texts) {
             JSONObject().put("id", it.id).put("text", it.text).put("s", it.startMs).put("d", it.durMs)
@@ -77,7 +77,7 @@ object ProjectStore {
         })
         put("audios", arr(p.audios) {
             JSONObject().put("id", it.id).put("uri", it.uri).put("name", it.name).put("src", it.srcDurMs)
-                .put("s", it.startMs).put("in", it.inMs).put("d", it.durMs).put("lane", it.lane).put("gain", it.gainDb.toDouble())
+                .put("s", it.startMs).put("in", it.inMs).put("d", it.durMs).put("lane", it.lane).put("gain", it.gainDb.toDouble()).put("fin", it.fadeInMs).put("fout", it.fadeOutMs)
         })
         put("subs", arr(p.subs) { s ->
             JSONObject().put("id", s.id).put("s", s.startMs).put("e", s.endMs).put("text", s.text)
@@ -98,7 +98,7 @@ object ProjectStore {
                     val s = if (it.has("start")) it.getLong("start") else acc
                     acc = s + dur
                     Clip(it.getLong("id"), it.getString("uri"), it.getLong("src"), it.getLong("in"), it.getLong("out"),
-                        s, it.optDouble("aspect", 0.5625).toFloat(), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat())
+                        s, it.optDouble("aspect", 0.5625).toFloat(), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat(), it.optLong("fin", 0), it.optLong("fout", 0))
                 }
             },
             texts = list(j.optJSONArray("texts")) {
@@ -115,7 +115,7 @@ object ProjectStore {
                     it.getDouble("scale").toFloat(), it.getInt("track"), it.getLong("fade"), it.getBoolean("muted"), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat())
             },
             audios = list(j.optJSONArray("audios")) {
-                AudioItem(it.getLong("id"), it.getString("uri"), it.getString("name"), it.getLong("src"), it.getLong("s"), it.getLong("in"), it.getLong("d"), it.optInt("lane", 0), it.optDouble("gain", 0.0).toFloat())
+                AudioItem(it.getLong("id"), it.getString("uri"), it.getString("name"), it.getLong("src"), it.getLong("s"), it.getLong("in"), it.getLong("d"), it.optInt("lane", 0), it.optDouble("gain", 0.0).toFloat(), it.optLong("fin", 0), it.optLong("fout", 0))
             },
             subs = list(j.optJSONArray("subs")) { s ->
                 Subtitle(s.getLong("id"), s.getLong("s"), s.getLong("e"), s.getString("text"),

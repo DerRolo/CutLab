@@ -105,7 +105,7 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
             val mi = MediaItem.Builder().setUri(c.uri).setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder().setStartPositionMs(c.inMs).setEndPositionMs(c.inMs + dur).build()
             ).build()
-            val item = EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(gainEffects(c.gainDb)).build()
+            val item = EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(audioEffects(c.gainDb, dur, c.fadeInMs, c.fadeOutMs)).build()
             val b = EditedMediaItemSequence.Builder()
             if (c.startMs > 0) b.addGap(c.startMs * 1000)
             b.addItem(item)
@@ -118,7 +118,7 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
             val mi = MediaItem.Builder().setUri(a.uri).setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder().setStartPositionMs(a.inMs).setEndPositionMs(a.inMs + dur).build()
             ).build()
-            val item = EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(gainEffects(a.gainDb)).build()
+            val item = EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(audioEffects(a.gainDb, dur, a.fadeInMs, a.fadeOutMs)).build()
             val b = EditedMediaItemSequence.Builder()
             if (a.startMs > 0) b.addGap(a.startMs * 1000)
             b.addItem(item)
@@ -133,7 +133,7 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
             val mi = MediaItem.Builder().setUri(v.uri).setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder().setStartPositionMs(v.inMs).setEndPositionMs(v.inMs + dur).build()
             ).build()
-            val item = EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(gainEffects(v.gainDb)).build()
+            val item = EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(audioEffects(v.gainDb, dur, v.fadeMs, v.fadeMs)).build()
             val b = EditedMediaItemSequence.Builder()
             if (v.startMs > 0) b.addGap(v.startMs * 1000)
             b.addItem(item)
@@ -194,16 +194,20 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
         })
     }
 
-    /** Lautstaerke in dB als Audio-Effekt (0 dB = keine Aenderung). */
-    private fun gainEffects(db: Float): Effects {
-        if (db == 0f) return Effects.EMPTY
-        return try {
-            val g = dbToLinear(db)
-            val mixer = ChannelMixingAudioProcessor()
-            mixer.putChannelMixingMatrix(ChannelMixingMatrix.create(1, 2).scaleBy(g))
-            mixer.putChannelMixingMatrix(ChannelMixingMatrix.create(2, 2).scaleBy(g))
-            Effects(listOf<AudioProcessor>(mixer), emptyList<Effect>())
-        } catch (e: Exception) { Effects.EMPTY }
+    /** Lautstaerke in dB plus Ein-/Ausblenden als Audio-Effekte (0 dB und keine Blende = keine Aenderung). */
+    private fun audioEffects(db: Float, durMs: Long, fadeIn: Long, fadeOut: Long): Effects {
+        val list = ArrayList<AudioProcessor>()
+        try {
+            if (db != 0f) {
+                val g = dbToLinear(db)
+                val mixer = ChannelMixingAudioProcessor()
+                mixer.putChannelMixingMatrix(ChannelMixingMatrix.create(1, 2).scaleBy(g))
+                mixer.putChannelMixingMatrix(ChannelMixingMatrix.create(2, 2).scaleBy(g))
+                list.add(mixer)
+            }
+            if (fadeIn > 0 || fadeOut > 0) list.add(FadeAudioProcessor(durMs, fadeIn, fadeOut))
+        } catch (e: Exception) { return Effects.EMPTY }
+        return if (list.isEmpty()) Effects.EMPTY else Effects(list, emptyList<Effect>())
     }
 
     private fun hasAudioTrack(uri: String): Boolean {

@@ -11,7 +11,9 @@ data class Clip(
     val startMs: Long = 0,                 // freie Position auf der Zeitleiste (Luecken sind erlaubt)
     val aspect: Float = 0.5625f,
     val hasAudio: Boolean = true,
-    val gainDb: Float = 0f                 // Lautstaerke in Dezibel
+    val gainDb: Float = 0f,                // Lautstaerke in Dezibel
+    val fadeInMs: Long = 0,                // Einblenden (Bild aus Schwarz + Ton)
+    val fadeOutMs: Long = 0                // Ausblenden (Bild nach Schwarz + Ton)
 ) {
     val durMs: Long get() = outMs - inMs
 }
@@ -49,8 +51,18 @@ data class AudioItem(
     val id: Long, val uri: String, val name: String, val srcDurMs: Long,
     val startMs: Long, val inMs: Long, val durMs: Long,
     val lane: Int = 0,
-    val gainDb: Float = 0f                 // Lautstaerke in Dezibel (-60 = aus)
+    val gainDb: Float = 0f,                // Lautstaerke in Dezibel (-60 = aus)
+    val fadeInMs: Long = 0,
+    val fadeOutMs: Long = 0
 )
+
+/** Faktor 0..1 fuer Ein-/Ausblenden; rel = Zeit seit Beginn des Elements. */
+fun fadeFactor(rel: Long, dur: Long, fin: Long, fout: Long): Float {
+    var f = 1f
+    if (fin > 0 && rel < fin) f = minOf(f, rel.toFloat() / fin)
+    if (fout > 0 && rel > dur - fout) f = minOf(f, (dur - rel).toFloat() / fout)
+    return f.coerceIn(0f, 1f)
+}
 
 /** Dezibel in einen Faktor umrechnen (-60 dB und weniger = stumm). */
 fun dbToLinear(db: Float): Float = if (db <= -60f) 0f else Math.pow(10.0, db / 20.0).toFloat()

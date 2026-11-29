@@ -2,6 +2,14 @@
 
 Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.
 
+## Update 8 (Android + Web)
+- **Tonspuren zeigen jetzt die Wellenform** (Lautstärke-Spitzen wie bei DaVinci): Zwei Sounds lassen sich so optisch genau übereinanderlegen. Kein Einrasten nötig
+- **Einblenden / Ausblenden** für Hauptclips und Tonelemente (Aus, 0,5, 1, 2 s): Bild kommt aus bzw. geht nach Schwarz, der Ton wird leiser bzw. lauter. In der Zeitleiste als dunkles Dreieck sichtbar, gilt in Vorschau und Export
+- **Übergang zum nächsten Clip** (Hart, Kurz, Mittel, Lang): blendet über Schwarz ab und den nächsten Clip wieder auf
+- Überlagerte Videos: Ton blendet jetzt mit dem Bild
+- Wellenform nur bei Tonspuren (nicht bei Videos); echtes Überblenden beider Bilder ineinander steht in der Roadmap
+- Android ist neu geschrieben und noch nicht kompiliert; die Web-App ist getestet
+
 ## Update 7 (Web-App)
 - Dateien werden nach ihrer echten Art eingefügt: Eine MP3 landet immer auf einer Tonspur, ein Bild auf einer Bildspur, egal über welchen Menüpunkt sie kam
 - Neuer Menüpunkt „Alle Medien“ in + Media und + Overlay (Video, Bild und Ton in einem Rutsch)

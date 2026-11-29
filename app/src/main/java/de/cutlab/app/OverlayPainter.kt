@@ -16,6 +16,14 @@ class OverlayPainter(
         color = Color.BLACK; strokeJoin = Paint.Join.ROUND
     }
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val blackPaint = Paint().apply { color = Color.BLACK }
+
+    /** Wie schwarz das Hauptvideo gerade ist (Ein-/Ausblenden), 0 = normal. */
+    fun mainFade(p: Project, t: Long): Float {
+        val c = p.clips.firstOrNull { active(t, it.startMs, it.durMs) } ?: return 0f
+        if (c.fadeInMs <= 0 && c.fadeOutMs <= 0) return 0f
+        return 1f - fadeFactor(t - c.startMs, c.durMs, c.fadeInMs, c.fadeOutMs)
+    }
 
     /** Rahmen der zuletzt gezeichneten Elemente (fuer Auswahlrahmen in der Vorschau). */
     val bounds = HashMap<Long, RectF>()
@@ -32,6 +40,8 @@ class OverlayPainter(
 
     fun draw(c: Canvas, w: Int, h: Int, t: Long, p: Project) {
         bounds.clear()
+        val fa = mainFade(p, t)
+        if (fa > 0f) { blackPaint.alpha = (fa * 255).toInt(); c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), blackPaint) }
         for (v in p.videos.sortedBy { it.track }) if (active(t, v.startMs, v.durMs)) drawVideo(c, w, h, v, t)
         for (im in p.images.sortedBy { it.lane }) if (active(t, im.startMs, im.durMs)) drawImage(c, w, h, im)
         for (tx in p.texts.sortedBy { it.lane }) if (active(t, tx.startMs, tx.durMs)) {
@@ -54,6 +64,8 @@ class OverlayPainter(
     /** Aendert sich nur, wenn sich das Bild aendert -> Export muss nicht jedes Frame neu zeichnen. */
     fun key(p: Project, t: Long): String {
         val sb = StringBuilder()
+        val fa = mainFade(p, t)
+        if (fa > 0f) sb.append('f').append((fa * 40).toInt())
         for (x in p.texts) if (active(t, x.startMs, x.durMs)) sb.append('t').append(x.id)
         for (x in p.images) if (active(t, x.startMs, x.durMs)) sb.append('i').append(x.id)
         for (v in p.videos) if (active(t, v.startMs, v.durMs)) {

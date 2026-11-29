@@ -47,7 +47,9 @@ import kotlin.math.roundToInt
 
 data class TItem(
     val id: Long, val kind: Kind, val lane: Int, val startMs: Long, val durMs: Long, val label: String,
-    val uri: String? = null, val inMs: Long = 0
+    val uri: String? = null, val inMs: Long = 0,
+    val waveUri: String? = null, val srcDurMs: Long = 0,
+    val fadeIn: Long = 0, val fadeOut: Long = 0
 )
 
 private data class RowSpec(val kind: Kind, val lane: Int, val label: String, val color: Color)
@@ -81,12 +83,12 @@ private fun buildRows(p: Project): List<RowSpec> {
 
 private fun buildItems(p: Project): List<TItem> {
     val out = ArrayList<TItem>()
-    p.clips.sortedBy { it.startMs }.forEachIndexed { i, c -> out.add(TItem(c.id, Kind.CLIP, 0, c.startMs, c.durMs, "Clip ${i + 1}", c.uri, c.inMs)) }
-    p.videos.forEach { out.add(TItem(it.id, Kind.VIDEO, it.track, it.startMs, it.durMs, "Overlay", it.uri, it.inMs)) }
+    p.clips.sortedBy { it.startMs }.forEachIndexed { i, c -> out.add(TItem(c.id, Kind.CLIP, 0, c.startMs, c.durMs, "Clip ${i + 1}", c.uri, c.inMs, fadeIn = c.fadeInMs, fadeOut = c.fadeOutMs)) }
+    p.videos.forEach { out.add(TItem(it.id, Kind.VIDEO, it.track, it.startMs, it.durMs, "Overlay", it.uri, it.inMs, fadeIn = it.fadeMs, fadeOut = it.fadeMs)) }
     p.subs.forEach { out.add(TItem(it.id, Kind.SUB, 0, it.startMs, it.endMs - it.startMs, it.text)) }
     p.texts.forEach { out.add(TItem(it.id, Kind.TEXT, it.lane, it.startMs, it.durMs, it.text)) }
     p.images.forEach { out.add(TItem(it.id, Kind.IMAGE, it.lane, it.startMs, it.durMs, "Bild")) }
-    p.audios.forEach { out.add(TItem(it.id, Kind.AUDIO, it.lane, it.startMs, it.durMs, it.name)) }
+    p.audios.forEach { out.add(TItem(it.id, Kind.AUDIO, it.lane, it.startMs, it.durMs, it.name, null, it.inMs, it.uri, it.srcDurMs, it.fadeInMs, it.fadeOutMs)) }
     return out
 }
 
@@ -306,6 +308,8 @@ private fun ItemBox(
             }
     ) {
         if (item.uri != null) ThumbStrip(item, vm, scroll, half, px, viewPx)
+        if (item.waveUri != null) WaveStrip(item, vm, scroll, half, px, viewPx)
+        if (item.fadeIn > 0 || item.fadeOut > 0) FadeMarks(item, px)
         Text(
             item.label, color = Color.White, fontSize = 11.sp, maxLines = 1,
             modifier = Modifier.align(Alignment.CenterStart)
@@ -368,6 +372,49 @@ private fun BoxScope.Handle(align: Alignment, width: Dp, pxPerMs: Float, vm: Edi
                 }
             }
         )
+    }
+}
+
+/** Tonwellenform (Peaks) eines Tonelements - nur der sichtbare Teil wird gezeichnet. */
+@Composable
+private fun WaveStrip(item: TItem, vm: EditorViewModel, scroll: ScrollState, half: Dp, pxPerMs: Float, viewPx: Float) {
+    val peaks = vm.waves.get(item.waveUri!!, item.srcDurMs)
+    Canvas(Modifier.fillMaxSize()) {
+        if (peaks == null || size.height <= 0f) return@Canvas
+        val itemLeft = half.toPx() + item.startMs * pxPerMs
+        val lo = (scroll.value - itemLeft).coerceAtLeast(0f)
+        val hi = minOf(size.width, scroll.value + viewPx - itemLeft)
+        val mid = size.height / 2f
+        var x = lo.toInt().toFloat()
+        while (x < hi) {
+            val b = ((item.inMs + x / pxPerMs) / WaveCache.BUCKET_MS).toInt()
+            val v = if (b in peaks.indices) peaks[b] else 0f
+            val h = (v * size.height * 0.9f).coerceAtLeast(1f)
+            drawLine(Color(0xCCFFFFFF), Offset(x, mid - h / 2), Offset(x, mid + h / 2), strokeWidth = 1f)
+            x += 1f
+        }
+    }
+}
+
+/** Zeigt Ein-/Ausblenden als dunkle Dreiecke an den Enden des Elements. */
+@Composable
+private fun FadeMarks(item: TItem, pxPerMs: Float) {
+    Canvas(Modifier.fillMaxSize()) {
+        val h = size.height
+        val fi = (item.fadeIn * pxPerMs).coerceAtMost(size.width)
+        val fo = (item.fadeOut * pxPerMs).coerceAtMost(size.width)
+        val shade = Color(0x99000000)
+        if (fi > 0f) {
+            val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(fi, 0f); lineTo(0f, h); close() }
+            drawPath(p, shade)
+            drawLine(Color.White, Offset(0f, h), Offset(fi, 0f), strokeWidth = 2f)
+        }
+        if (fo > 0f) {
+            val w = size.width
+            val p = androidx.compose.ui.graphics.Path().apply { moveTo(w, 0f); lineTo(w - fo, 0f); lineTo(w, h); close() }
+            drawPath(p, shade)
+            drawLine(Color.White, Offset(w - fo, 0f), Offset(w, h), strokeWidth = 2f)
+        }
     }
 }
 

@@ -11,6 +11,10 @@ const dots = (key, cur, cols) => `<span class="dots" data-key="${key}">${cols.ma
 const colorRow = (label, key, cur, cols) => `<div class="row"><span class="rl">${label}</span>${dots(key, cur, cols)}</div>`;
 const sizeRow = (label, key, v, lo, hi) => `<div class="row"><span class="rl">${label}</span><input type="range" class="rng" data-size="${key}" min="${lo}" max="${hi}" step="${(hi - lo) / 200}" value="${v}"><button class="val" data-sizeval="${key}" data-lo="${lo}" data-hi="${hi}">${Math.round(v * 1000)}</button></div>`;
 const volRow = (db, id = 'vol') => `<div class="row vol"><span class="vi">${ic('volume', 20)}</span><input type="range" class="rng" id="${id}" min="-60" max="12" step="0.5" value="${clamp(db, -60, 12)}"><button class="val db" id="${id}v">${dbLabel(db)}</button>${infoBtn('Lautstärke', '0 dB = Originallautstärke. Negativ = leiser, positiv = lauter (bis +12 dB). −60 dB = aus.\nDen Wert rechts antippen und genau eintippen, oder den Regler zweimal antippen für 0 dB.')}</div>`;
+const FADES = [[0, 'Aus'], [300, '0,3 s'], [600, '0,6 s'], [1000, '1 s'], [2000, '2 s']];
+const FADE_INFO = 'Einblenden / Ausblenden: Lautstärke (und bei Videos das Bild) wird am Anfang bzw. Ende weich hoch- oder heruntergeregelt.\nDu kannst auch die weißen Punkte oben im ausgewählten Element in der Timeline ziehen.';
+const fadeRow = (label, act, cur) => `<div class="row"><span class="rl">${label}</span><div class="chips">${FADES.map(([ms, l]) => chip(l, cur === ms, act, `data-ms="${ms}"`)).join('')}</div></div>`;
+const nextClipOf = (p, it) => [...p.clips].filter(c => c.startMs > it.startMs).sort((a, b) => a.startMs - b.startMs)[0];
 const chip = (label, on, act, extra = '') => `<button class="chip${on ? ' on' : ''}" data-act="${act}" ${extra}>${label}</button>`;
 
 export function renderPanel(el, hooks) {
@@ -39,8 +43,19 @@ export function renderPanel(el, hooks) {
       h = `<div class="row"><span class="rl wide">Größe (oder mit zwei Fingern in der Vorschau)</span></div><div class="row"><input type="range" class="rng" data-size="scale" min="0.05" max="1.5" step="0.005" value="${it.scale}"></div>`;
       bind = () => bindSize(el, (k, v) => { it[k] = v; });
     } else if (sel.kind === 'clip' || sel.kind === 'audio') {
-      h = (sel.kind === 'audio' ? `<div class="hint">${esc(it.name)}</div>` : '') + volRow(it.gainDb || 0);
-      bind = () => bindVol(el, () => it.gainDb || 0, db => { it.gainDb = db; });
+      const next = sel.kind === 'clip' ? nextClipOf(p, it) : null;
+      const TR = [[0, 'Kein'], [500, '0,5 s'], [1000, '1 s']];
+      h = (sel.kind === 'audio' ? `<div class="hint">${esc(it.name)}</div>` : '') + volRow(it.gainDb || 0) +
+        fadeRow('Einblenden', 'fin', it.fadeInMs || 0) + fadeRow('Ausblenden', 'fout', it.fadeOutMs || 0) +
+        (sel.kind === 'clip' ? `<div class="row"><span class="rl">Übergang</span><div class="chips">${next ? TR.map(([ms, l]) => chip(l, (it.fadeOutMs || 0) === ms && (next.fadeInMs || 0) === ms, 'trans', `data-ms="${ms}"`)).join('') : '<span class="hint">Kein weiterer Clip danach.</span>'}${infoBtn('Übergang', 'Blendet den Clip am Ende aus und den nächsten Clip am Anfang ein (Schwarzblende). Die Länge gilt für beide Seiten.\nOhne Lücke entsteht ein weicher Schnitt, mit Lücke blendet das Bild durch Schwarz.')}</div></div>` : '') +
+        `<div class="row"><span class="hint">${infoBtn('Ein-/Ausblenden', FADE_INFO)} Ein-/Ausblenden</span></div>`;
+      bind = () => {
+        bindVol(el, () => it.gainDb || 0, db => { it.gainDb = db; });
+        const lim = (ms, other) => Math.max(0, Math.min(ms, it.durMs - other));
+        el.querySelectorAll('[data-act=fin]').forEach(b => b.onclick = () => change(() => { it.fadeInMs = lim(+b.dataset.ms, it.fadeOutMs || 0); }));
+        el.querySelectorAll('[data-act=fout]').forEach(b => b.onclick = () => change(() => { it.fadeOutMs = lim(+b.dataset.ms, it.fadeInMs || 0); }));
+        el.querySelectorAll('[data-act=trans]').forEach(b => b.onclick = () => change(() => { const ms = +b.dataset.ms; it.fadeOutMs = lim(ms, it.fadeInMs || 0); next.fadeInMs = Math.max(0, Math.min(ms, next.durMs - (next.fadeOutMs || 0))); }));
+      };
     } else if (sel.kind === 'sub') {
       const st = p.subStyle;
       let body = '';

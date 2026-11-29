@@ -52,6 +52,7 @@ function chrome() {
   document.title = 'CutLab – ' + p.name;
   fit();
 }
+let liveQ = 0;
 const hooks = {
   editText: () => editSelectedText(false),
   subList: () => openSubs()
@@ -61,6 +62,7 @@ on(what => {
   if (what === 'seek') return;
   if (what === 'presets') return;
   if (what === 'all' || what === 'sel' || what === 'drag') tl.rebuild();
+  else if (what === 'live') { if (!liveQ) liveQ = requestAnimationFrame(() => { liveQ = 0; tl.rebuild(); }); }
   if (what === 'all') engine.prune(S.project);
   if (what === 'all' || what === 'sel') renderPanel($('#panel'), hooks);
   if (what !== 'drag' && what !== 'live') chrome();

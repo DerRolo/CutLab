@@ -43,6 +43,7 @@
 
 - **+ Media** legt Neues auf die erste Spur mit Platz, **+ Overlay** sofort auf eine neue, höhere Spur.
 - Text, Bilder und Overlay-Videos werden direkt in der Vorschau verschoben und mit zwei Fingern skaliert, mit Hilfslinien (Mitte, Ränder, goldener Schnitt).
+- Tonspuren zeigen die Wellenform; Clips und Töne lassen sich ein- und ausblenden, zwischen Clips gibt es einen Übergang (Abblende über Schwarz).
 - Overlay-Videos: Ton an/aus, Überblendung (Fade 0,3 / 0,6 / 1 s), Größe, Lautstärke.
 - Text: Farbe, Kontur (schwarz, weiß, dunkelblau oder keine), Schriftgröße.
 
