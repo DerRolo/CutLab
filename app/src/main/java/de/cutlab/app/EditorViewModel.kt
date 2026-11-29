@@ -43,6 +43,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var undoCount by mutableIntStateOf(0); private set      // muss VOR dem init-Block stehen
     var posMs by mutableLongStateOf(0L); private set
     var playing by mutableStateOf(false); private set
+    var magnet by mutableStateOf(true)                // Andocken an Anfaenge/Enden
     var hold by mutableStateOf(false)              // Abspielkopf wird gerade gezogen: Wiedergabe wartet
     var selection by mutableStateOf<Selection?>(null); private set
     var zoom by mutableFloatStateOf(70f)            // dp pro Sekunde
@@ -138,6 +139,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Wiedergabe ----------
     fun select(s: Selection?) { selection = s; trackSel = null }
     fun selectTrack(k: Kind, lane: Int) { selection = null; trackSel = k to lane }
+    /** Beim Spulen am Lineal: rastet an Anfaengen/Enden aller Elemente ein (wenn der Magnet an ist). */
+    fun snapPlayhead(ms: Long): Long {
+        if (!magnet) return ms
+        val p = project
+        val pts = ArrayList<Long>()
+        pts.add(0L)
+        p.clips.forEach { pts.add(it.startMs); pts.add(it.startMs + it.durMs) }
+        p.videos.forEach { pts.add(it.startMs); pts.add(it.startMs + it.durMs) }
+        p.images.forEach { pts.add(it.startMs); pts.add(it.startMs + it.durMs) }
+        p.texts.forEach { pts.add(it.startMs); pts.add(it.startMs + it.durMs) }
+        p.subs.forEach { pts.add(it.startMs); pts.add(it.endMs) }
+        p.audios.forEach { pts.add(it.startMs); pts.add(it.startMs + it.durMs) }
+        val best = pts.minByOrNull { abs(it - ms) } ?: return ms
+        return if (abs(best - ms) <= (10f * 1000f / zoom).toLong()) best else ms
+    }
     fun seekTo(ms: Long) { posMs = ms.coerceIn(0L, project.totalMs) }
     fun togglePlay() {
         val total = project.totalMs
@@ -885,6 +901,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Punkte, an denen Elemente einrasten: Anfang, Playhead, Clip-Grenzen und Kanten der Nachbarn auf derselben Spur. */
     private fun snapPoints(k: Kind, id: Long): List<Long> {
+        if (!magnet) return emptyList()
         val p = project
         val lane = laneOf(k, id) ?: 0
         val pts = ArrayList<Long>()

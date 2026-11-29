@@ -160,17 +160,6 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
             contentAlignment = Alignment.Center
         ) {
             Box(Modifier.width(44.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.Gray))
-            InfoButton(
-                "Timeline",
-                "Wischen: bewegt die weiße Linie (Abspielposition).\n" +
-                    "Antippen: wählt ein Element aus.\n" +
-                    "Lange drücken und ziehen: verschiebt es, auch nach oben/unten auf andere Spuren. Es rastet an Kanten und am Playhead ein (kurzes Vibrieren).\n" +
-                    "Weiße Ränder ziehen: kürzt. Nach einer Sekunde Halten wird fein gezoomt.\n" +
-                    "Spurname lange drücken: ganze Spur auswählen oder löschen.\n" +
-                    "Zwei Finger: Timeline zoomen.\n" +
-                    "Diesen Griff nach oben/unten ziehen: Timeline größer oder kleiner.",
-                Modifier.align(Alignment.CenterEnd)
-            )
         }
         Timeline(vm, Modifier.fillMaxWidth().height(vm.timelineDp.dp), onEdit = { editing = it })
         SelectionPanel(vm, onEditText = { editing = vm.selection }, onPresets = { showPresets = true }, onList = { vm.showSubList = true })
@@ -202,7 +191,7 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
                 }
             }
             // ein einziges (i) fuer die ganze Leiste, ganz rechts
-            InfoButton("Werkzeuge", "+ Media: Fügt Video, Bild, Text oder Musik an der Position der weißen Linie ein, auf der ersten Spur, wo Platz ist. Mehrere Videos wählst du gleich zusammen aus.\n\n+ Overlay: Legt das Element sofort auf eine neue Spur über dem Hauptvideo, zum Beispiel ein kleines Video im Bild, ein Logo oder ein Text.\n\nUntertitel: Erzeugt sie automatisch aus der Sprache.\n\nUntertitel-Liste: Alle Untertitel zum Bearbeiten, mit Zurücksetzen auf den Stand der automatischen Erzeugung.", Modifier.align(Alignment.CenterVertically))
+            InfoButton("So funktioniert's", "VORSCHAU\nTippen startet/stoppt. Das graue Feld ist dein Bild (9:16, 16:9 oder 1:1), leere Stellen werden im Export schwarz. Ein Element verschiebst du mit einem Finger, mit zwei Fingern machst du es größer und drehst es. Es rastet an Rand und Mitte der Leinwand ein.\n\nBEARBEITEN\nTeilen schneidet an der weißen Linie. Löschen, Rückgängig und Abwählen wirken auf das ausgewählte Element.\n\nZEITLEISTE\nRote Marke oder Lineal ziehen: spulen. Leere Fläche wischen: verschieben. Antippen wählt aus, lange drücken und ziehen verschiebt (auch auf andere Spuren). Weiße Ränder ziehen: kürzen, nach einer Sekunde Halten wird fein gezoomt. Spurname antippen: ganze Spur, lange drücken: löschen. Lupe oder zwei Finger: zoomen. Der Spurhöhen-Knopf wechselt klein, mittel, groß. Der Magnet lässt Abspielkopf und Elemente an Anfängen und Enden andocken, aus = kein Andocken. Die Pfeile springen zum Anfang oder Ende. Den Griff über der Zeitleiste ziehen: Zeitleiste größer oder kleiner.\n\nWERKZEUGE\n+ Media fügt Video, Bild, Text oder Musik an der Position der weißen Linie ein, auf der ersten Spur mit Platz. + Overlay legt es sofort auf eine neue Spur über dem Hauptvideo. Untertitel erzeugt sie automatisch aus der Sprache. Untertitel-Liste: alle Texte bearbeiten, mit Zurücksetzen auf den automatischen Stand.", Modifier.align(Alignment.CenterVertically))
         }
     }
     }
@@ -553,10 +542,10 @@ private fun Transport(vm: EditorViewModel) {
             }
         }
         IconButton(onClick = { vm.cycleRows() }) { Icon(Icons.Default.UnfoldMore, "Spurhöhe", tint = Color.White) }
+        IconButton(onClick = { vm.magnet = !vm.magnet }) { Icon(magnetIcon, "Magnet: Andocken an Anfänge und Enden", tint = if (vm.magnet) Color(0xFF69F0AE) else Color.Gray) }
         IconButton(onClick = { vm.zoom = (vm.zoom * 0.75f).coerceAtLeast(2f) }) { Icon(Icons.Default.ZoomOut, "Zoom -", tint = Color.White) }
         IconButton(onClick = { vm.zoom = (vm.zoom * 1.33f).coerceAtMost(400f) }) { Icon(Icons.Default.ZoomIn, "Zoom +", tint = Color.White) }
         IconButton(onClick = { vm.select(null); vm.fullscreen = true }) { Icon(Icons.Default.Fullscreen, "Vollbild", tint = Color.White) }
-        InfoButton("Wiedergabe", "Play/Pause startet die Vorschau. Das Wiederholen-Symbol (grün = an) spielt endlos.\nFormat: 9:16 hochkant, 16:9 quer oder 1:1 – gilt auch für den Export.\nPfeile hoch/runter: Spurhöhe klein, mittel, groß.\nLupe −/+ zoomt die Timeline.\nVollbild zeigt nur das Video; Antippen startet/stoppt.")
     }
 }
 
@@ -771,8 +760,6 @@ private fun EditBar(vm: EditorViewModel) {
         TextButton(onClick = { vm.deleteSelected() }, contentPadding = pad) { Icon(Icons.Default.Delete, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Löschen", fontSize = 12.sp) }
         TextButton(onClick = { vm.undo() }, enabled = vm.undoCount > 0, contentPadding = pad) { Icon(Icons.Default.Undo, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Rückgängig", fontSize = 12.sp) }
         TextButton(onClick = { vm.select(null) }, enabled = hasSel, contentPadding = pad) { Icon(Icons.Default.Close, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Abwählen", fontSize = 12.sp) }
-        Spacer(Modifier.weight(1f))
-        InfoButton("Bearbeiten", "Teilen: schneidet das ausgewählte Element an der weißen Linie in zwei Teile.\nLöschen: entfernt das ausgewählte Element.\nRückgängig: macht den letzten Schritt rückgängig.\nAbwählen: hebt die Auswahl auf.")
     }
 }
 
@@ -965,4 +952,13 @@ private fun SizeRow(label: String, value: Float, range: ClosedFloatingPointRange
             dismissButton = { TextButton(onClick = { dialog = false }) { Text("Abbrechen") } }
         )
     }
+}
+
+
+/** Magnet-Symbol (Material hat keins). */
+private val magnetIcon: ImageVector by lazy {
+    ImageVector.Builder("magnet", 24.dp, 24.dp, 24f, 24f).addPath(
+        pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M3 11v3a9 9 0 0 0 18 0v-3h-5v3a4 4 0 0 1-8 0v-3H3zm0-6h5v4H3V5zm13 0h5v4h-5V5z").toNodes(),
+        fill = androidx.compose.ui.graphics.SolidColor(Color.White)
+    ).build()
 }

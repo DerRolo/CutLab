@@ -174,7 +174,17 @@ export function initTimeline(root) {
   // Zeit aus Mausposition
   const timeAt = clientX => clamp((clientX - scroll.getBoundingClientRect().left + scroll.scrollLeft - half) / ppm(), 0, total());
   // Ziehen am Lineal oder am Kopf = Spulen; die Wiedergabe wartet dabei und laeuft danach von der neuen Stelle weiter
-  let scrub = null;
+  let scrub = null, lastSnapT = null;
+  // Abspielkopf rastet beim Spulen an Anfaengen/Enden aller Elemente (aller Spuren) ein, wenn der Magnet an ist
+  function snapT(t) {
+    if (!S.magnet) { lastSnapT = null; return t; }
+    const thr = 9 / ppm(); let best = null;
+    for (const k of Object.keys(KINDS)) for (const it of listOf(S.project, k)) for (const pt of [it.startMs, endOf(it)]) if (Math.abs(t - pt) < thr && (best == null || Math.abs(t - pt) < Math.abs(t - best))) best = pt;
+    if (Math.abs(t) < thr) best = 0;
+    if (best != null && best !== lastSnapT) vibrate(8);
+    lastSnapT = best;
+    return best != null ? best : t;
+  }
   scroll.addEventListener('pointerdown', e => {
     const onHead = e.target.closest('.tl-flag'), r = scroll.getBoundingClientRect();
     const yy = e.clientY - r.top + scroll.scrollTop, onRuler = yy >= 0 && yy < RULER && !e.target.closest('.item');
@@ -182,13 +192,13 @@ export function initTimeline(root) {
     e.preventDefault(); e.stopPropagation();
     scrub = e.pointerId; S.hold = true;
     try { scroll.setPointerCapture(e.pointerId); } catch (x) {}
-    S.pos = timeAt(e.clientX); positionHead(); emit('seek');
+    S.pos = snapT(timeAt(e.clientX)); positionHead(); emit('seek');
   }, true);
   scroll.addEventListener('pointermove', e => {
     if (scrub !== e.pointerId) return;
     const r = scroll.getBoundingClientRect();
     if (e.clientX > r.right - 30) scroll.scrollLeft += 14; else if (e.clientX < r.left + 30) scroll.scrollLeft -= 14;     // am Rand mitscrollen
-    S.pos = timeAt(e.clientX); positionHead(); emit('seek');
+    S.pos = snapT(timeAt(e.clientX)); positionHead(); emit('seek');
   });
   const endScrub = e => { if (scrub === e.pointerId) { scrub = null; S.hold = false; } };
   scroll.addEventListener('pointerup', endScrub); scroll.addEventListener('pointercancel', endScrub);
@@ -217,6 +227,7 @@ export function initTimeline(root) {
 
   // ---- Andocken ----
   function snapPoints(kind, id) {
+    if (!S.magnet) return [];
     const pts = [0, S.pos];
     for (const k of Object.keys(KINDS)) for (const it of listOf(S.project, k)) {
       if (k === kind && it.id === id) continue;

@@ -8,6 +8,7 @@ export const S = {
   trackSel: null,       // {kind,lane}
   hold: false,          // Nutzer bewegt gerade die Zeitleiste (Wiedergabe wartet)
   rowH: (() => { try { return +localStorage.getItem('cutlab-rowh') || 30; } catch (e) { return 30; } })(),
+  magnet: (() => { try { return localStorage.getItem('cutlab-magnet') !== '0'; } catch (e) { return true; } })(),     // Andocken an Clip-Anfaenge/-Enden
   zoom: 60,             // Pixel pro Sekunde
   undo: [], redoLock: 0, lastLive: 0,
   engine: null, presets: [], defaultPreset: null,

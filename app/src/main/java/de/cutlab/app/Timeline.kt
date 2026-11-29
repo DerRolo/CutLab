@@ -316,7 +316,7 @@ private fun PlayheadLayer(vm: EditorViewModel, scroll: ScrollState, pxPerMs: Flo
                 vm.hold = true
                 try {
                     val edge = 36.dp.toPx()
-                    fun at(x: Float) = vm.seekTo(((x + scroll.value - halfPx) / pxState).toLong())
+                    fun at(x: Float) = vm.seekTo(vm.snapPlayhead(((x + scroll.value - halfPx) / pxState).toLong()))
                     at(down.position.x)
                     while (true) {
                         val ev = awaitPointerEvent()

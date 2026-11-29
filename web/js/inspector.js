@@ -2,7 +2,7 @@
 import { S, live, selectedItem } from './state.js';
 import { isXform, clamp } from './model.js';
 
-export function initInspector(host, btn, engine, onChange) {
+export function initInspector(host, btn, engine, onChange, onFitView) {
   let open = false, key = '';
   try { open = localStorage.getItem('cutlab-insp') === '1'; } catch (e) {}
   const W = () => engine.canvas.width, H = () => engine.canvas.height;
@@ -31,7 +31,7 @@ export function initInspector(host, btn, engine, onChange) {
   function build() {
     const sel = S.sel, it = sel && selectedItem();
     key = sel ? sel.kind + ':' + sel.id : '';
-    if (!it) { host.innerHTML = '<h4>Eigenschaften</h4><div class="none">Wähle ein Element aus (in der Zeitleiste oder durch Antippen in der Vorschau).</div>'; rows = []; return; }
+    if (!it) { host.innerHTML = '<h4>Eigenschaften</h4><div class="none">Wähle ein Element aus (in der Zeitleiste oder durch Antippen in der Vorschau).</div><button class="rs" data-view>Ansicht einpassen</button>'; rows = []; return; }
     rows = rowsFor(sel.kind);
     const names = { clip: 'Video', video: 'Overlay-Video', image: 'Bild', text: 'Text', sub: 'Untertitel' };
     let h = `<h4>${names[sel.kind] || 'Element'}</h4>`;
@@ -41,6 +41,7 @@ export function initInspector(host, btn, engine, onChange) {
       h += `<label class="ir${cr ? ' crop' : ''}"><span>${r.l.replace('Zuschnitt ', '')}</span><input type="number" inputmode="decimal" step="${r.d ? 0.1 : 1}" data-r="${r.id}"><i>${r.u}</i></label>`;
     }
     if (isXform(sel.kind)) h += '<button class="rs" data-reset>Zurücksetzen</button>';
+    h += '<button class="rs" data-view>Ansicht einpassen</button>';
     host.innerHTML = h;
   }
 
@@ -64,6 +65,7 @@ export function initInspector(host, btn, engine, onChange) {
     onChange && onChange();
   });
   host.addEventListener('click', e => {
+    if (e.target.closest('[data-view]')) { onFitView && onFitView(); return; }
     if (!e.target.closest('[data-reset]')) return;
     const it = selectedItem(); if (!it) return;
     live(() => { if (S.sel.kind === 'clip') it.sc = 1; else it.scale = 0.5; it.x = 0.5; it.y = 0.5; it.rot = 0; it.cl = it.ct = it.cr = it.cb = 0; });

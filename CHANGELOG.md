@@ -1,5 +1,11 @@
 # Changelog
 
+## Update 21 (Web + Android; Android nicht kompiliert getestet)
+- **Nur noch ein (i):** unten rechts in der Werkzeugleiste, mit allen Erklärungen (Vorschau, Bearbeiten, Zeitleiste, Werkzeuge). Die (i) an Transportleiste, Bearbeiten-Leiste und Zeitleiste sind weg; die Hilfe erklärt nichts Selbstverständliches mehr.
+- **Magnet-Knopf** (Web: Taste N): an = Abspielkopf (beim Spulen) und Elemente docken an Anfängen und Enden an, aus = kein Andocken.
+- **Ansicht einpassen:** im Eigenschaften-Fenster (Web) und mit der Taste 0.
+- Zoom-Hinweis Vorschau, Hilfetexte aktualisiert.
+
 ## Update 20 (Android, nicht kompiliert getestet)
 - Andocken beim Verschieben: Rand, Mitte und Ecken des Elements rasten an Rand und Mitte der Leinwand ein (grüne Linie), sonst wie bisher an die Hilfslinien. Hauptclip und Overlay dürfen jetzt auch ein Stück über den Rand hinaus.
 - Sprung-Pfeile unten in der Zeitleiste (Anfang / Ende), nur sichtbar wenn nötig.

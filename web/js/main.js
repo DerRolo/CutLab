@@ -13,7 +13,7 @@ import { dbGet } from './db.js';
 const $ = s => document.querySelector(s);
 const engine = new Engine($('#cv'));
 { const x = document.createElement('canvas'); x.id = 'cvx'; $('#stage').appendChild(x); engine.setChrome(x); }
-const insp = initInspector($('#insp'), $('#btnInsp'), engine, () => dirty());
+const insp = initInspector($('#insp'), $('#btnInsp'), engine, () => dirty(), () => { pv.z = 1; pv.x = pv.y = 0; applyPv(); });
 S.engine = engine;
 
 // ---------- Statische Oberflaeche ----------
@@ -28,15 +28,13 @@ $('#btnZoomIn').innerHTML = ic('zoomin');
 $('#btnRowH').innerHTML = ic('layers');
 $('#btnFs').innerHTML = ic('fullscreen');
 $('#btnFsExit').innerHTML = ic('fullscreen_exit', 24);
-$('#infoTransport').innerHTML = infoBtn('Wiedergabe', 'Play/Pause startet die Vorschau. Das Wiederholen-Symbol (grün = an) spielt endlos.\nFormat: 9:16 hochkant, 16:9 quer oder 1:1 – gilt auch für den Export.\nLupe −/+ zoomt die Timeline.\nVollbild zeigt nur das Video; Antippen startet/stoppt.');
-$('#infoTl').innerHTML = infoBtn('Timeline', 'Die 0 sitzt links. Rote Marke oben oder Lineal ziehen/antippen: bewegt den Abspielkopf (spult). Beim Abspielen läuft die Zeitleiste mit.\nLeere Fläche ziehen oder Mausrad: Zeitleiste verschieben.\nAntippen: wählt ein Element aus.\nLange drücken und ziehen: verschiebt es, auch nach oben/unten auf andere Spuren. Es rastet an Kanten und am Playhead ein (kurzes Vibrieren).\nWeiße Ränder ziehen: kürzt.\nSpurname antippen: ganze Spur auswählen. Lange drücken: ganze Spur löschen.\nZwei Finger (oder Strg + Mausrad): Timeline zoomen.\nDiesen Griff nach oben/unten ziehen: Timeline größer oder kleiner.');
-$('#editbar').innerHTML = `<button class="tb" data-a="split">${ic('cut', 18)} Teilen</button><button class="tb" data-a="del">${ic('delete', 18)} Löschen</button><button class="tb" data-a="undo">${ic('undo', 18)} Rückgängig</button><button class="tb" data-a="desel">${ic('close', 18)} Abwählen</button><span class="sp"></span>${infoBtn('Bearbeiten', 'Teilen: schneidet das ausgewählte Element an der weißen Linie in zwei Teile.\nLöschen: entfernt das ausgewählte Element.\nRückgängig: macht den letzten Schritt rückgängig.\nAbwählen: hebt die Auswahl auf.')}`;
+$('#editbar').innerHTML = `<button class="tb" data-a="split">${ic('cut', 18)} Teilen</button><button class="tb" data-a="del">${ic('delete', 18)} Löschen</button><button class="tb" data-a="undo">${ic('undo', 18)} Rückgängig</button><button class="tb" data-a="desel">${ic('close', 18)} Abwählen</button>`;
 $('#tools').innerHTML = `
   <div class="tool" data-a="media" role="button">${ic('addcircle', 24)}<span>+ Media</span></div>
   <div class="tool" data-a="overlay" role="button">${ic('layers', 24)}<span>+ Overlay</span></div>
   <div class="tool" data-a="subs" role="button">${ic('subtitles', 24)}<span>Untertitel</span></div>
   <div class="tool" data-a="sublist" role="button">${ic('list', 24)}<span>Untertitel-Liste</span></div>
-  <div class="tools-i">${infoBtn('Werkzeuge', '+ Media: Fügt Video, Bild, Text oder Musik am Abspielkopf (rote Linie) ein, auf der ersten Spur, wo Platz ist. Mehrere Videos wählst du gleich zusammen aus.\n\n+ Overlay: Legt das Element sofort auf eine neue Spur über dem Hauptvideo, zum Beispiel ein kleines Video im Bild, ein Logo oder ein Text.\n\nUntertitel: Erzeugt sie automatisch aus der Sprache.\n\nUntertitel-Liste: Alle Untertitel zum Bearbeiten, mit Zurücksetzen auf den Stand der automatischen Erzeugung.')}</div>`;
+  <div class="tools-i">${infoBtn('So funktioniert\'s', 'VORSCHAU\nTippen startet/stoppt. Das graue Feld ist dein Bild (9:16, 16:9 oder 1:1), leere Stellen werden im Export schwarz. Mausrad oder zwei Finger zoomen die Ansicht. Ein Element ziehst du direkt; es rastet an Rand und Mitte der Leinwand ein. Ecke = Größe, Kante = zuschneiden, grüner Kreis = drehen. Knopf oben rechts: Eigenschaften zum Eintippen.\n\nBEARBEITEN\nTeilen schneidet an der roten Linie. Löschen, Rückgängig und Abwählen wirken auf das ausgewählte Element.\n\nZEITLEISTE\nRote Marke oder Lineal ziehen: spulen. Leere Fläche ziehen oder Mausrad: verschieben. Antippen wählt aus, lange drücken und ziehen verschiebt (auch auf andere Spuren). Weiße Ränder ziehen: kürzen. Spurname antippen: ganze Spur, lange drücken: ganze Spur löschen. Lupe oder zwei Finger: zoomen. Der Spurhöhen-Knopf wechselt klein, mittel, groß. Der Magnet (Taste N) lässt Abspielkopf und Elemente an Anfängen und Enden aller Spuren andocken, auch bei Untertiteln; aus = kein Andocken. Die Pfeile springen zum Anfang oder Ende. Den Griff über der Zeitleiste ziehen: Zeitleiste größer oder kleiner.\n\nWERKZEUGE\n+ Media fügt Video, Bild, Text oder Musik an der roten Linie ein, auf der ersten Spur mit Platz. + Overlay legt es sofort auf eine neue Spur über dem Hauptvideo. Untertitel erzeugt sie automatisch aus der Sprache. Untertitel-Liste: alle Texte bearbeiten, mit Zurücksetzen auf den automatischen Stand.')}</div>`;
 
 const tl = initTimeline($('#timeline'));
 engine.onThumbs = () => tl.rebuild();
@@ -306,6 +304,14 @@ $('#btnLoop').onclick = () => { S.loop = !S.loop; chrome(); };
 $('#btnZoomOut').onclick = () => tl.setZoom(S.zoom * 0.75);
 $('#btnZoomIn').onclick = () => tl.setZoom(S.zoom * 1.33);
 $('#btnRowH').onclick = () => tl.cycleRowH(0);
+$('#btnMag').innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 11v3a9 9 0 0 0 18 0v-3h-5v3a4 4 0 0 1-8 0v-3H3zm0-6h5v4H3V5zm13 0h5v4h-5V5z"/></svg>';
+function setMagnet(v) {
+  S.magnet = v; $('#btnMag').classList.toggle('mag-on', v);
+  $('#btnMag').title = v ? 'Magnet an: Abspielkopf und Elemente docken an Anfänge und Enden an' : 'Magnet aus: kein Andocken';
+  try { localStorage.setItem('cutlab-magnet', v ? '1' : '0'); } catch (e) {}
+}
+$('#btnMag').onclick = () => setMagnet(!S.magnet);
+setMagnet(S.magnet);
 $('#aspectSel').onchange = e => change(p => { p.aspect = e.target.value; });
 function setFs(on) {
   document.body.classList.toggle('fs', on);
@@ -526,7 +532,7 @@ export const SHORTCUTS = [
   ['Wiedergabe', [['Leertaste', 'Abspielen / Anhalten'], ['K', 'Anhalten'], ['L', 'Abspielen'], ['J', '1 Sekunde zurück'], ['Umschalt + L', 'Wiederholen an/aus'], ['Pos1 / Ende', 'Zum Anfang / zum Ende']]],
   ['Navigation', [['← / →', 'Ein Bild zurück / vor'], ['Umschalt + ← / →', '1 Sekunde zurück / vor'], ['↑ / ↓', 'Vorheriger / nächster Schnittpunkt'], ['Mausrad auf der Zeitleiste', 'Zeitleiste schieben'], ['Maus gedrückt halten + ziehen', 'Zeitleiste schieben (auch während des Abspielens)']]],
   ['Bearbeiten', [['S oder Strg + B', 'Am Abspielpunkt schneiden'], ['Entf / Rücktaste', 'Ausgewähltes löschen'], ['Strg + Z', 'Rückgängig'], ['Esc', 'Auswahl aufheben / Vollbild beenden'], ['Strg + S', 'Projekt speichern'], ['Strg + E', 'Exportieren']]],
-  ['Ansicht', [['Mausrad auf der Vorschau', 'Ansicht zoomen (Leinwand kleiner/größer)'], ['Umschalt + Mausrad (Vorschau)', 'Ausgewähltes Element größer/kleiner'], ['+ / −', 'Zeitleiste vergrößern / verkleinern'], ['Strg + Mausrad', 'Zeitleiste zoomen'], ['Umschalt + Z', 'Ganzen Film einpassen'], ['[ / ]', 'Spuren niedriger / höher'], ['F', 'Vollbild-Vorschau']]]
+  ['Ansicht', [['N', 'Magnet (Andocken) an / aus'], ['0', 'Vorschau-Ansicht einpassen'], ['Mausrad auf der Vorschau', 'Ansicht zoomen (Leinwand kleiner/größer)'], ['Umschalt + Mausrad (Vorschau)', 'Ausgewähltes Element größer/kleiner'], ['+ / −', 'Zeitleiste vergrößern / verkleinern'], ['Strg + Mausrad', 'Zeitleiste zoomen'], ['Umschalt + Z', 'Ganzen Film einpassen'], ['[ / ]', 'Spuren niedriger / höher'], ['F', 'Vollbild-Vorschau']]]
 ];
 export const shortcutText = () => SHORTCUTS.map(([h, l]) => h + '\n' + l.map(([k, d]) => '  ' + k + '  –  ' + d).join('\n')).join('\n\n');
 document.addEventListener('keydown', e => {
@@ -554,6 +560,8 @@ document.addEventListener('keydown', e => {
   else if (k === '+' || k === '=') tl.setZoom(S.zoom * 1.33);
   else if (k === '-' || k === '_') tl.setZoom(S.zoom * 0.75);
   else if (k === 'Z' && e.shiftKey) tl.fitZoom();
+  else if (k === 'n' || k === 'N') setMagnet(!S.magnet);
+  else if (k === '0') { pv.z = 1; pv.x = pv.y = 0; applyPv(); }
   else if (k === '[') tl.cycleRowH(-1);
   else if (k === ']') tl.cycleRowH(1);
 });
