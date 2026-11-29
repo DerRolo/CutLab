@@ -20,6 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -227,6 +230,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
                 // feste Zeitleiste oben + frei ziehbarer Abspielkopf
                 Ruler(p.totalMs, vm.zoom, pxPerMs, halfPx, scroll)
                 PlayheadLayer(vm, scroll, pxPerMs, halfPx)
+                JumpButtons(vm, scroll, pxPerMs, halfPx, viewPx, userUntil)
                 // Bearbeiten / Loeschen fuer das ausgewaehlte Element
                 val s = vm.selection
                 if (s != null) {
@@ -267,6 +271,22 @@ private fun ScrollSync(vm: EditorViewModel, scroll: ScrollState, pxPerMs: Float,
         val v = scroll.value
         val limit = if (vm.playing) viewPx * 0.8f else viewPx * 0.95f
         if (x < v || x - v > limit) scroll.scrollTo((x - viewPx * 0.2f).roundToInt().coerceAtLeast(0))
+    }
+}
+
+/** Springen zum Anfang / Ende: erscheint nur, wenn Anfang bzw. Ende gerade nicht im Bild sind. */
+@Composable
+private fun BoxScope.JumpButtons(vm: EditorViewModel, scroll: ScrollState, pxPerMs: Float, halfPx: Float, viewPx: Float, userUntil: LongArray) {
+    val scope = rememberCoroutineScope()
+    val endX = halfPx + vm.project.totalMs * pxPerMs
+    val showL = scroll.value > 24
+    val showR = vm.project.totalMs > 0L && endX > scroll.value + viewPx - 24f
+    val look = Modifier.size(32.dp).clip(CircleShape).background(Color(0xCC000000)).border(1.dp, Color(0x66FFFFFF), CircleShape)
+    if (showL) Box(look.align(Alignment.BottomStart).padding(2.dp).clickable { userUntil[0] = 0L; scope.launch { scroll.scrollTo(0) }; vm.seekTo(0L) }, contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.SkipPrevious, "Zum Anfang springen", tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+    if (showR) Box(look.align(Alignment.BottomEnd).padding(2.dp).clickable { userUntil[0] = 0L; vm.seekTo(vm.project.totalMs) }, contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.SkipNext, "Zum Ende springen", tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 

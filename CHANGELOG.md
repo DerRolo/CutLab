@@ -1,5 +1,9 @@
 # Changelog
 
+## Update 20 (Android, nicht kompiliert getestet)
+- Andocken beim Verschieben: Rand, Mitte und Ecken des Elements rasten an Rand und Mitte der Leinwand ein (grüne Linie), sonst wie bisher an die Hilfslinien. Hauptclip und Overlay dürfen jetzt auch ein Stück über den Rand hinaus.
+- Sprung-Pfeile unten in der Zeitleiste (Anfang / Ende), nur sichtbar wenn nötig.
+
 ## Update 19 (Web)
 - **Ansicht zoomen:** Mausrad auf der Vorschau zoomt die Ansicht (Leinwand kleiner/größer, Punkt unter dem Zeiger bleibt), zwei Finger tun dasselbe, wenn sie nicht auf dem ausgewählten Element liegen. Umschalt + Mausrad = Element größer/kleiner. Abziehen neben der Leinwand verschiebt die Ansicht.
 - **Griffe außerhalb der Leinwand:** Auswahlrahmen und Griffe sind auch außerhalb des Bildes sichtbar und greifbar.

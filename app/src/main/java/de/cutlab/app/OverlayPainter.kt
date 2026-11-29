@@ -27,6 +27,7 @@ class OverlayPainter(
 
     /** Rahmen der zuletzt gezeichneten Elemente (fuer Auswahlrahmen in der Vorschau). */
     val bounds = HashMap<Long, RectF>()
+    @Volatile var cw = 1; @Volatile var ch = 1          // Groesse der zuletzt gezeichneten Flaeche (Bildpunkte)
     /** Ecken (x0,y0 .. x3,y3) des gedrehten, zugeschnittenen Rahmens eines Elements. */
     val quads = HashMap<Long, FloatArray>()
 
@@ -57,7 +58,7 @@ class OverlayPainter(
     private fun activeIdx(w: List<Word>, t: Long): Int = w.indexOfLast { t >= it.startMs }.coerceAtLeast(0)
 
     fun draw(c: Canvas, w: Int, h: Int, t: Long, p: Project) {
-        bounds.clear(); quads.clear()
+        bounds.clear(); quads.clear(); cw = w; ch = h
         p.clips.firstOrNull { active(t, it.startMs, it.durMs) }?.let { mc ->
             val (fw, fh) = fitFrac(mc.aspect, w.toFloat() / h)
             register(mc.id, mc.x * w, mc.y * h, fw * w * mc.sc, fh * h * mc.sc, mc.xf)

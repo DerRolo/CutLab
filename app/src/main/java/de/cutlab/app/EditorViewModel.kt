@@ -449,6 +449,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Verschieben/Skalieren eines Overlays; rastet sanft an den Hilfslinien ein, laesst sich aber weiterziehen. */
     private var rawRot = 0f
 
+    /** Aktuelle Mitte des ausgewaehlten Elements (Anteil der Flaeche). */
+    private fun currentXY(s: Selection): Pair<Float, Float> = when (s.kind) {
+        Kind.TEXT -> project.texts.find { it.id == s.id }?.let { it.x to it.y }
+        Kind.IMAGE -> project.images.find { it.id == s.id }?.let { it.x to it.y }
+        Kind.VIDEO -> project.videos.find { it.id == s.id }?.let { it.x to it.y }
+        Kind.CLIP -> project.clips.find { it.id == s.id }?.let { it.x to it.y }
+        Kind.SUB -> project.subStyle.x to project.subStyle.y
+        else -> null
+    } ?: (0.5f to 0.5f)
+
+    /** Verschiebung d (in Bildpunkten) und Linie (Anteil), wenn Rand/Mitte des Elements nahe an Rand/Mitte der Leinwand liegt. */
+    private fun edgeSnap(lo: Float, hi: Float, size: Float, thr: Float): Pair<Float, Float>? {
+        var best: Pair<Float, Float>? = null
+        for ((pos, tg) in listOf(lo to 0f, hi to size, (lo + hi) / 2f to size / 2f, lo to size / 2f, hi to size / 2f)) {
+            val d = tg - pos
+            val bb = best
+            if (abs(d) < thr && (bb == null || abs(d) < abs(bb.first))) best = d to tg / size
+        }
+        return best
+    }
+
     /** Drehung mit sanftem Einrasten bei 0/45/90 ... Grad; liefert -180..180. */
     private fun rotStep(dr: Float): Float {
         rawRot += dr
@@ -462,10 +483,26 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun transform(dx: Float, dy: Float, z: Float, dr: Float = 0f) {
         val s = selection ?: return
         val rot = rotStep(dr)
-        rawX = (rawX + dx).coerceIn(0f, 1f)
-        rawY = (rawY + dy).coerceIn(0f, 1f)
-        val (sx, gx) = snapTo(rawX, GUIDES_X)
-        val (sy, gy) = snapTo(rawY, GUIDES_Y)
+        val lo = if (s.kind == Kind.CLIP || s.kind == Kind.VIDEO) -0.5f else 0f
+        val hi = if (s.kind == Kind.CLIP || s.kind == Kind.VIDEO) 1.5f else 1f
+        val (curX, curY) = currentXY(s)
+        rawX = (rawX + dx).coerceIn(lo, hi)
+        rawY = (rawY + dy).coerceIn(lo, hi)
+        // Andocken: Rand, Mitte und Ecken des Elements an Rand und Mitte der Leinwand; sonst an die Hilfslinien
+        val b = painter.bounds[s.id]
+        val W = painter.cw.toFloat(); val H = painter.ch.toFloat()
+        var ex: Pair<Float, Float>? = null; var ey: Pair<Float, Float>? = null
+        if (b != null && W > 1f && H > 1f) {
+            val dxp = (rawX - curX) * W; val dyp = (rawY - curY) * H; val thr = 0.02f * W
+            ex = edgeSnap(b.left + dxp, b.right + dxp, W, thr)
+            ey = edgeSnap(b.top + dyp, b.bottom + dyp, H, thr)
+        }
+        val (gsx, ggx) = snapTo(rawX, GUIDES_X)
+        val (gsy, ggy) = snapTo(rawY, GUIDES_Y)
+        val sx = if (ex != null) rawX + ex.first / W else gsx
+        val sy = if (ey != null) rawY + ey.first / H else gsy
+        val gx = if (ex != null) ex.second else ggx
+        val gy = if (ey != null) ey.second else ggy
         snapX = gx
         snapY = gy
         live { p ->
