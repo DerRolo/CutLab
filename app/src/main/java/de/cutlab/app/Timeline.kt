@@ -47,6 +47,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -109,6 +110,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
     val scroll = rememberScrollState()       // waagerecht (Zeit)
     val vScroll = rememberScrollState()      // senkrecht (Spuren), gemeinsam mit den Spurnamen
     val sel = vm.selection
+    var barArea by remember { mutableStateOf(IntSize.Zero) }                 // Groesse des Zeitleistenfelds (fuer die verschiebbare Leiste)
     var menuKey by remember { mutableStateOf<Pair<Kind, Int>?>(null) }     // Spur, deren Loeschen-Knopf gerade offen ist
 
     val ctx = LocalContext.current
@@ -162,7 +164,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
             }
 
             Box(
-                Modifier.weight(1f).fillMaxHeight().pointerInput(Unit) {
+                Modifier.weight(1f).fillMaxHeight().onSizeChanged { barArea = it }.pointerInput(Unit) {
                     // Zwei Finger = Zoom der Timeline (Abspielkopf bleibt an seiner Stelle)
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -181,7 +183,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
                     }
                 }
             ) {
-                Box(Modifier.fillMaxSize().verticalScroll(vScroll).horizontalScroll(scroll)) {
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { vm.select(null) } }.verticalScroll(vScroll).horizontalScroll(scroll)) {
                     Box(Modifier.width(contentW).height(contentH)) {
                         rows.forEachIndexed { i, _ ->
                             Box(
@@ -237,7 +239,19 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
                 if (s != null) {
                     Row(
                         Modifier.align(Alignment.TopStart).padding(4.dp)
-                            .background(Color(0xDD000000), RoundedCornerShape(20.dp)).padding(horizontal = 2.dp),
+                            .offset { IntOffset(vm.selBarX.toInt(), vm.selBarY.toInt()) }
+                            .background(Color(0xDD000000), RoundedCornerShape(20.dp)).padding(horizontal = 2.dp)
+                            .pointerInput(Unit) {
+                                // lange druecken und ziehen: Leiste an eine andere Stelle schieben
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { Haptics.snap(ctx) },
+                                    onDrag = { ch, d ->
+                                        ch.consume()
+                                        vm.selBarX = (vm.selBarX + d.x).coerceIn(-8f, (barArea.width - size.width).toFloat().coerceAtLeast(0f))
+                                        vm.selBarY = (vm.selBarY + d.y).coerceIn(-8f, (barArea.height - size.height).toFloat().coerceAtLeast(0f))
+                                    }
+                                )
+                            },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { vm.select(null) }, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Close, "Auswahl aufheben", tint = Color.White) }

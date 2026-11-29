@@ -68,6 +68,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -408,12 +411,12 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, inspector: Bool
                                 val h = size.height.toFloat()
                                 val hit = 22.dp.toPx()
                                 val penC = Offset(r.right.coerceIn(rad, w - rad), r.top.coerceIn(rad, h - rad))
-                                val delC = Offset(r.left.coerceIn(rad, w - rad), r.top.coerceIn(rad, h - rad))
+                                val delC = Offset(r.right.coerceIn(rad, w - rad), r.bottom.coerceIn(rad, h - rad))
                                 if ((sel.kind == Kind.TEXT || sel.kind == Kind.SUB) && hypot(x - penC.x, y - penC.y) <= hit) {
                                     onEditNow(sel); return@detectTapGestures
                                 }
                                 if (hypot(x - delC.x, y - delC.y) <= hit) { vm.deleteSelected(); return@detectTapGestures }
-                                val clsC = Offset(r.right.coerceIn(rad, w - rad), r.bottom.coerceIn(rad, h - rad))
+                                val clsC = Offset(r.left.coerceIn(rad, w - rad), r.bottom.coerceIn(rad, h - rad))
                                 if (hypot(x - clsC.x, y - clsC.y) <= hit) { vm.select(null); return@detectTapGestures }
                             }
                             val hit = vm.hitAt(x0, y0)
@@ -500,10 +503,10 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, inspector: Bool
                                 drawCircle(Color.White, rad, c)
                                 translate(c.x - ic / 2, c.y - ic / 2) { with(penPainter) { draw(Size(ic, ic), colorFilter = ColorFilter.tint(Color.Black)) } }
                             }
-                            val d = Offset(r.left.coerceIn(rad, size.width - rad), r.top.coerceIn(rad, size.height - rad))
+                            val d = Offset(r.right.coerceIn(rad, size.width - rad), r.bottom.coerceIn(rad, size.height - rad))
                             drawCircle(Color(0xFFFF5252), rad, d)
                             translate(d.x - ic / 2, d.y - ic / 2) { with(trashPainter) { draw(Size(ic, ic), colorFilter = ColorFilter.tint(Color.White)) } }
-                            val cl = Offset(r.right.coerceIn(rad, size.width - rad), r.bottom.coerceIn(rad, size.height - rad))
+                            val cl = Offset(r.left.coerceIn(rad, size.width - rad), r.bottom.coerceIn(rad, size.height - rad))
                             drawCircle(Color(0xFF616161), rad, cl)
                             translate(cl.x - ic / 2, cl.y - ic / 2) { with(closePainter) { draw(Size(ic, ic), colorFilter = ColorFilter.tint(Color.White)) } }
                         }
@@ -557,7 +560,21 @@ private fun Transport(vm: EditorViewModel) {
         IconButton(onClick = { vm.select(null); vm.fullscreen = true }, modifier = btn) { Icon(Icons.Default.Fullscreen, "Vollbild", tint = Color.White) }
         TimeLabel(vm)
         // Rechte Knoepfe (gehoeren zur Zeitleiste): scrollen seitlich, falls der Platz nicht reicht (schmale Handys), nichts wird abgeschnitten
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        val rs = rememberScrollState()
+        var rsW by remember { mutableStateOf(0) }
+        Box(Modifier.weight(1f).onSizeChanged { rsW = it.width }.drawWithContent {
+            drawContent()
+            // kleiner Scrollbalken: zeigt, dass die Knoepfe seitlich weiterlaufen und wo man gerade ist
+            if (rs.maxValue > 0 && rsW > 0) {
+                val total = rsW + rs.maxValue.toFloat()
+                val thumbW = size.width * rsW / total
+                val x = (size.width - thumbW) * rs.value / rs.maxValue
+                val y = size.height - 2.dp.toPx()
+                drawRoundRect(Color(0x33FFFFFF), Offset(0f, y - 1.5.dp.toPx()), Size(size.width, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+                drawRoundRect(Color(0xCCFFFFFF), Offset(x, y - 1.5.dp.toPx()), Size(thumbW, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+            }
+        }) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rs), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Box {
                 AssistChip(onClick = { aspectMenu = true }, label = { Text(vm.project.aspect.label, fontSize = 11.sp) }, modifier = Modifier.padding(horizontal = 2.dp))
                 DropdownMenu(expanded = aspectMenu, onDismissRequest = { aspectMenu = false }) {
@@ -571,6 +588,7 @@ private fun Transport(vm: EditorViewModel) {
             IconButton(onClick = { vm.zoom = (vm.zoom * 0.75f).coerceAtLeast(2f) }, modifier = btn) { Icon(Icons.Default.ZoomOut, "Zoom -", tint = Color.White) }
             IconButton(onClick = { vm.zoom = (vm.zoom * 1.33f).coerceAtMost(400f) }, modifier = btn) { Icon(Icons.Default.ZoomIn, "Zoom +", tint = Color.White) }
             IconButton(onClick = { vm.zoom = ((screenW - 64f) / (vm.project.totalMs / 1000f).coerceAtLeast(1f)).coerceIn(2f, 400f) }, modifier = btn) { Icon(Icons.Default.FitScreen, "Ganze Zeitleiste einpassen", tint = Color.White) }
+        }
         }
     }
 }

@@ -59,6 +59,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var presets by mutableStateOf<List<SubPreset>>(emptyList()); private set
     var defaultPreset by mutableStateOf<String?>(null); private set
     var snapX by mutableStateOf<Float?>(null); private set
+    var selBarX by mutableFloatStateOf(0f)                       // verschobene Position der Kreuz/Muelleimer-Leiste in der Zeitleiste (px)
+    var selBarY by mutableFloatStateOf(0f)
     var inspOpen by mutableStateOf(false)                        // Seitenfenster mit Zahlenfeldern in der Vorschau
     var rotSnap by mutableStateOf<Float?>(null); private set     // gerade eingerastete Drehung (fuer das Vibrieren)
     var snapY by mutableStateOf<Float?>(null); private set

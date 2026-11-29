@@ -1,5 +1,11 @@
 # Changelog
 
+## Update 31 (Android, nicht kompiliert getestet)
+- **Auswahl aufheben:** Ein Tipp auf eine leere Stelle der Zeitleiste (auch unter den Spuren oder rechts neben dem Ende) hebt die Auswahl auf, nicht mehr nur im grauen Feld einer Spur.
+- **Vorschau:** Kreuz (links) und Mülleimer (rechts) sitzen jetzt unten am ausgewählten Element, wie in der Leiste der Zeitleiste. Der Mülleimer überdeckt nicht mehr die Format-Anzeige oben links.
+- **Kreuz/Mülleimer-Leiste in der Zeitleiste ist verschiebbar:** lange drücken und ziehen, bleibt innerhalb der Zeitleiste.
+- **Scrollbalken** unter den Knöpfen rechts der Transportleiste (Spurhöhe, Magnet, Zoom …): zeigt, dass es seitlich weitergeht und wo du gerade bist.
+
 ## Update 30 (Web)
 - **Einheitliche Warnhinweise:** „Hohe Auflösung“ (am Handy / schwachen Geräten) und „Beste Qualität“ (Sprachmodell) zeigen einen kurzen Hinweis mit „Trotzdem versuchen“. Mit „Nicht mehr fragen“ kommen die Hinweise nicht mehr. Wieder einschalten: Menü → „Warnhinweise anzeigen“.
 - **Export-Auflösung wählbar:** Standard (720p-Klasse) oder Hoch (1,5-fach, z. B. 1080×1920).
