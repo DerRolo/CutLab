@@ -1,5 +1,8 @@
 # Changelog
 
+## Update 28 (Web)
+- Gesperrtes Modell „Beste Qualität“: (i) daneben erklärt, warum es auf diesem Gerät nicht geht.
+
 ## Update 27 (Web)
 - **Absturz beim Untertitel-Erzeugen am Handy behoben:** Das große Modell („Beste Qualität“, 1,5 GB) wird am Handy und Tablet nicht mehr angeboten, der Browser ist damit abgestürzt („Fehler beim Anzeigen dieser Webseite“). Auf dem Handy ist „Schnell“ vorgewählt, „Genau“ bleibt wählbar. Das große Modell gibt es nur am Computer mit WebGPU und genug Arbeitsspeicher.
 - Der Browser wird gebeten, das geladene Sprachmodell dauerhaft zu behalten, damit es nicht wieder gelöscht wird.
