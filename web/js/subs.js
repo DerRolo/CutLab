@@ -4,6 +4,9 @@ import { dbToLin, uid } from './model.js';
 
 const TF_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
 export const hasWebGPU = () => !!(navigator.gpu);
+// Handy/Tablet: grosses Modell wuerde den Browser-Speicher sprengen (Seite stuerzt ab) -> dort nicht anbieten
+export const isMobile = /Android|Mobi|iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !!(window.matchMedia && matchMedia('(pointer:coarse)').matches));
+export const turboOk = () => hasWebGPU() && !isMobile && !(navigator.deviceMemory && navigator.deviceMemory < 8);
 export const MODELS = {
   turbo: { id: 'onnx-community/whisper-large-v3-turbo_timestamped', label: 'Beste Qualität (Whisper large-v3-turbo)', note: 'nur am Computer mit WebGPU (Chrome/Edge) · einmalig ca. 1,5 GB laden · deutlich genauer', gpu: true, dtype: { encoder_model: 'fp16', decoder_model_merged: 'q4' } },
   small: { id: 'onnx-community/whisper-small_timestamped', label: 'Genau (Whisper small)', note: 'empfohlen · einmalig ca. 250 MB laden · braucht länger' },
@@ -31,7 +34,8 @@ async function getAsr(model, onStatus) {
   tf.env.allowLocalModels = false;
   const files = {};
   const M = MODELS[model];
-  if (M.gpu && !hasWebGPU()) throw new Error('Für dieses Modell braucht der Browser WebGPU (Chrome oder Edge am Computer). Wähle „Genau“ oder „Schnell“.');
+  if (M.gpu && !turboOk()) throw new Error('Dieses Modell braucht einen Computer mit WebGPU (Chrome oder Edge) und genug Arbeitsspeicher. Am Handy stürzt der Browser sonst ab. Wähle „Genau“ oder „Schnell“.');
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}      // Browser bitten, das geladene Modell nicht zu löschen
   asr = await tf.pipeline('automatic-speech-recognition', id, {
     ...(M.gpu ? { device: 'webgpu', dtype: M.dtype } : {}),
     progress_callback: e => {

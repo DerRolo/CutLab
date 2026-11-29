@@ -1,5 +1,9 @@
 # Changelog
 
+## Update 27 (Web)
+- **Absturz beim Untertitel-Erzeugen am Handy behoben:** Das große Modell („Beste Qualität“, 1,5 GB) wird am Handy und Tablet nicht mehr angeboten, der Browser ist damit abgestürzt („Fehler beim Anzeigen dieser Webseite“). Auf dem Handy ist „Schnell“ vorgewählt, „Genau“ bleibt wählbar. Das große Modell gibt es nur am Computer mit WebGPU und genug Arbeitsspeicher.
+- Der Browser wird gebeten, das geladene Sprachmodell dauerhaft zu behalten, damit es nicht wieder gelöscht wird.
+
 ## Update 26 (Web + Android; Android nicht kompiliert getestet)
 - **Transportleiste:** Vollbild sitzt jetzt neben Play und Endlos (gehört zum Video). Rechts stehen die Knöpfe für die Zeitleiste und scrollen seitlich, wenn der Platz nicht reicht, nichts wird mehr abgeschnitten.
 - **Neu: „Ganze Zeitleiste einpassen“** (Symbol rechts neben Lupe +): zoomt so, dass alle Spuren komplett zu sehen sind (Web auch Umschalt+Z).

@@ -5,7 +5,7 @@ import { initInspector } from './inspector.js';
 import { initTimeline } from './timeline.js';
 import { renderPanel, syncPanel, openProjects, openSubList, HELP } from './panels.js';
 import { ic, infoBtn, modal, alertBox, promptBox, infoDialog, vibrate, esc } from './ui.js';
-import { MODELS, LANGS, generate, isIOS, defaultLang, hasWebGPU } from './subs.js';
+import { MODELS, LANGS, generate, isIOS, isMobile, defaultLang, turboOk } from './subs.js';
 import { exportVideo, saveFile } from './exporter.js';
 import { VERSION, U, checkUpdate, applyUpdate } from './updater.js';
 import { dbGet } from './db.js';
@@ -453,11 +453,11 @@ function busyDialog(title, cancellable = true) {
   };
 }
 function subsDialog() {
-  let model = isIOS ? 'base' : hasWebGPU() ? 'turbo' : 'small';
+  let model = isMobile ? 'base' : turboOk() ? 'turbo' : 'small';
   const m = modal({
     title: 'Untertitel automatisch erzeugen',
     html: `<div class="hint">Genauigkeit ${infoBtn('Genauigkeit', 'Je genauer, desto besser werden Wörter und Zeiten erkannt, aber desto länger dauert es und desto größer ist das Sprachmodell. Alles läuft auf deinem Gerät. Nur das einmalige Laden des Modells braucht Internet.')}</div>` +
-      Object.entries(MODELS).map(([k, v]) => `<label class="radio"><input type="radio" name="mdl" value="${k}" ${k === model ? 'checked' : ''}${v.gpu && !hasWebGPU() ? ' disabled' : ''}><span>${v.label}<small>${v.note}</small></span></label>`).join('') +
+      Object.entries(MODELS).map(([k, v]) => `<label class="radio"><input type="radio" name="mdl" value="${k}" ${k === model ? 'checked' : ''}${v.gpu && !turboOk() ? ' disabled' : ''}><span>${v.label}<small>${v.note}</small></span></label>`).join('') +
       `<div class="hint" style="margin-top:8px">Sprache im Video</div><select class="field" id="lang">${LANGS.map(l => `<option value="${l[0]}"${l[0] === defaultLang() ? ' selected' : ''}>${l[1]}</option>`).join('')}</select>` +
       `<p class="hint" style="margin-top:10px">Beim ersten Mal wird das Sprachmodell geladen, danach arbeitet alles auf dem Gerät. Bei langen Videos kann das einige Minuten dauern. Bitte die Seite währenddessen offen lassen.</p>`,
     buttons: [{ label: 'Abbrechen', value: null }, { label: 'Starten', value: bg => ({ model: bg.querySelector('input[name=mdl]:checked').value, lang: bg.querySelector('#lang').value }), primary: true }]
