@@ -34,7 +34,7 @@ async function getAsr(model, onStatus) {
   tf.env.allowLocalModels = false;
   const files = {};
   const M = MODELS[model];
-  if (M.gpu && !turboOk()) throw new Error('Dieses Modell braucht einen Computer mit WebGPU (Chrome oder Edge) und genug Arbeitsspeicher. Am Handy stürzt der Browser sonst ab. Wähle „Genau“ oder „Schnell“.');
+  if (M.gpu && !hasWebGPU()) throw new Error('Dieses Modell braucht einen Browser mit WebGPU (Chrome oder Edge). Wähle „Genau“ oder „Schnell“.');
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}      // Browser bitten, das geladene Modell nicht zu löschen
   asr = await tf.pipeline('automatic-speech-recognition', id, {
     ...(M.gpu ? { device: 'webgpu', dtype: M.dtype } : {}),

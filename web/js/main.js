@@ -4,8 +4,8 @@ import { Engine } from './engine.js';
 import { initInspector } from './inspector.js';
 import { initTimeline } from './timeline.js';
 import { renderPanel, syncPanel, openProjects, openSubList, HELP } from './panels.js';
-import { ic, infoBtn, modal, alertBox, promptBox, infoDialog, vibrate, esc } from './ui.js';
-import { MODELS, LANGS, generate, isIOS, isMobile, defaultLang, turboOk } from './subs.js';
+import { ic, infoBtn, modal, alertBox, confirmBox, promptBox, infoDialog, vibrate, esc } from './ui.js';
+import { MODELS, LANGS, generate, isIOS, isMobile, defaultLang, turboOk, hasWebGPU } from './subs.js';
 import { exportVideo, saveFile } from './exporter.js';
 import { VERSION, U, checkUpdate, applyUpdate } from './updater.js';
 import { dbGet } from './db.js';
@@ -457,13 +457,14 @@ function subsDialog() {
   const m = modal({
     title: 'Untertitel automatisch erzeugen',
     html: `<div class="hint">Genauigkeit ${infoBtn('Genauigkeit', 'Je genauer, desto besser werden Wörter und Zeiten erkannt, aber desto länger dauert es und desto größer ist das Sprachmodell. Alles läuft auf deinem Gerät. Nur das einmalige Laden des Modells braucht Internet.')}</div>` +
-      Object.entries(MODELS).map(([k, v]) => `<label class="radio"><input type="radio" name="mdl" value="${k}" ${k === model ? 'checked' : ''}${v.gpu && !turboOk() ? ' disabled' : ''}><span>${v.label}<small>${v.note}</small></span>${v.gpu && !turboOk() ? infoBtn('Warum gesperrt?', 'Dieses Modell ist riesig und muss beim Starten komplett in den Arbeitsspeicher deines Browsers. Handys und schwächere Geräte schaffen das nicht, die Seite stürzt dann ab. Es liegt nicht am Herunterladen, sondern am Speicher während der Berechnung. Am Computer mit Chrome oder Edge, WebGPU und mindestens 8 GB Arbeitsspeicher geht es. Am Handy nimm „Genau“ oder „Schnell“.') : ''}</label>`).join('') +
+      Object.entries(MODELS).map(([k, v]) => `<label class="radio"><input type="radio" name="mdl" value="${k}" ${k === model ? 'checked' : ''}${v.gpu && !hasWebGPU() ? ' disabled' : ''}><span>${v.label}<small>${v.note}</small></span>${v.gpu && !turboOk() ? infoBtn('Warnung', 'Dieses Modell ist riesig und muss beim Starten komplett in den Arbeitsspeicher deines Browsers. Handys und schwächere Geräte schaffen das nicht, die Seite stürzt dann ab. Es liegt nicht am Herunterladen, sondern am Speicher während der Berechnung. Am Computer mit Chrome oder Edge, WebGPU und mindestens 8 GB Arbeitsspeicher geht es. Du kannst es trotzdem versuchen (z. B. mit einem starken Tablet). Wenn die Seite abstürzt, ist das bekannt: dann nimm „Genau“ oder „Schnell“.') : ''}</label>`).join('') +
       `<div class="hint" style="margin-top:8px">Sprache im Video</div><select class="field" id="lang">${LANGS.map(l => `<option value="${l[0]}"${l[0] === defaultLang() ? ' selected' : ''}>${l[1]}</option>`).join('')}</select>` +
       `<p class="hint" style="margin-top:10px">Beim ersten Mal wird das Sprachmodell geladen, danach arbeitet alles auf dem Gerät. Bei langen Videos kann das einige Minuten dauern. Bitte die Seite währenddessen offen lassen.</p>`,
     buttons: [{ label: 'Abbrechen', value: null }, { label: 'Starten', value: bg => ({ model: bg.querySelector('input[name=mdl]:checked').value, lang: bg.querySelector('#lang').value }), primary: true }]
   });
   m.promise.then(async v => {
     if (!v) return;
+    if (MODELS[v.model].gpu && !turboOk() && !(await confirmBox('Dieses Modell ist für dieses Gerät sehr groß. Der Browser kann dabei abstürzen. Dein Projekt ist gespeichert. Trotzdem versuchen?', 'Trotzdem versuchen'))) return;
     const b = busyDialog('Untertitel wird erzeugt');
     b.set('Wird vorbereitet …', -1);
     try {

@@ -1,5 +1,8 @@
 # Changelog
 
+## Update 29 (Web)
+- „Beste Qualität“ ist am Handy nicht mehr gesperrt, sondern mit (i)-Warnung wählbar: vor dem Start fragt ein Dialog „Trotzdem versuchen?“. Vorausgewählt bleibt auf dem Handy „Schnell“. Gesperrt ist es nur, wenn der Browser gar kein WebGPU hat.
+
 ## Update 28 (Web)
 - Gesperrtes Modell „Beste Qualität“: (i) daneben erklärt, warum es auf diesem Gerät nicht geht.
 
