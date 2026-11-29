@@ -1,5 +1,8 @@
 # Changelog
 
+## Update 30 (Web)
+- Exportierte Datei heißt jetzt „Projektname_CutLab.mp4“ statt mit Datum und Uhrzeit. Das Datum steht ohnehin im Dateisystem (Änderungsdatum).
+
 ## Update 29 (Web)
 - „Beste Qualität“ ist am Handy nicht mehr gesperrt, sondern mit (i)-Warnung wählbar: vor dem Start fragt ein Dialog „Trotzdem versuchen?“. Vorausgewählt bleibt auf dem Handy „Schnell“. Gesperrt ist es nur, wenn der Browser gar kein WebGPU hat.
 

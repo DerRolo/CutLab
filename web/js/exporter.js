@@ -42,7 +42,8 @@ export async function exportVideo({ onProgress, isCancelled }) {
   const type = (mime || 'video/webm').split(';')[0];
   const blob = new Blob(chunks, { type });
   const ext = type.includes('mp4') ? 'mp4' : 'webm';
-  const name = `CutLab_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${ext}`;
+  const base = String(S.project.name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Video';
+  const name = `${base}_CutLab.${ext}`;
   return { blob, name, type };
 }
 
