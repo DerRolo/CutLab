@@ -77,21 +77,28 @@ object Updater {
         if (manual) { status = "Suche nach Updates ..."; snoozed = false }
         scope.launch {
             try {
-                val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
+                val c = URL("https://api.github.com/repos/$REPO/releases?per_page=20").openConnection() as HttpURLConnection
                 c.connectTimeout = 15000; c.readTimeout = 15000
                 c.setRequestProperty("Accept", "application/vnd.github+json")
                 c.setRequestProperty("User-Agent", "CutLab")
                 if (c.responseCode == 404) throw Exception("Kein Release gefunden (Repository öffentlich?)")
                 if (c.responseCode >= 300) throw Exception("GitHub antwortet mit ${c.responseCode}")
-                val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                val tag = j.optString("tag_name")
-                val code = Regex("Build-Code:\\s*(\\d+)").find(j.optString("body"))?.groupValues?.get(1)?.toIntOrNull()
-                    ?: Regex("(\\d+)$").find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                var url: String? = null
-                val assets = j.optJSONArray("assets")
-                if (assets != null) for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    if (a.optString("name").endsWith(".apk", true)) { url = a.optString("browser_download_url"); break }
+                val list = org.json.JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+                // Das Release mit dem hoechsten Build-Code gewinnt (nicht das zuletzt erstellte): so wird nie eine aeltere Version angeboten
+                var tag = ""; var code = 0; var url: String? = null
+                for (n in 0 until list.length()) {
+                    val j = list.getJSONObject(n)
+                    if (j.optBoolean("draft")) continue
+                    val t = j.optString("tag_name")
+                    val cd = Regex("Build-Code:\\s*(\\d+)").find(j.optString("body"))?.groupValues?.get(1)?.toIntOrNull()
+                        ?: Regex("(\\d+)$").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    var u: String? = null
+                    val assets = j.optJSONArray("assets")
+                    if (assets != null) for (i in 0 until assets.length()) {
+                        val a = assets.getJSONObject(i)
+                        if (a.optString("name").endsWith(".apk", true)) { u = a.optString("browser_download_url"); break }
+                    }
+                    if (u != null && cd > code) { code = cd; tag = t; url = u }
                 }
                 if (url == null) throw Exception("Im neuesten Release ist keine APK")
                 apkUrl = url

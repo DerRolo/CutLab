@@ -8,6 +8,7 @@ Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Num
 - **Übergang zum nächsten Clip** (Hart, Kurz, Mittel, Lang): blendet über Schwarz ab und den nächsten Clip wieder auf
 - Überlagerte Videos: Ton blendet jetzt mit dem Bild
 - Wellenform nur bei Tonspuren (nicht bei Videos); echtes Überblenden beider Bilder ineinander steht in der Roadmap
+- Update-Suche bietet immer die Version mit dem höchsten Build-Code an, nie eine ältere
 - Nach einem Update startet CutLab sich selbst wieder (wo Android das erlaubt); Abbruch der Installation wird verständlicher erklärt
 - Android ist neu geschrieben und noch nicht kompiliert; die Web-App ist getestet
 
