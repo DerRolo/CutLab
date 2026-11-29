@@ -174,6 +174,11 @@ object Updater {
                 try { conf?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } catch (_: Exception) {}
             }
             PackageInstaller.STATUS_SUCCESS -> { status = "Update installiert."; installing = false }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                status = "Installation abgebrochen. Tippe erneut auf Installieren und bestätige im Android-Fenster mit „Aktualisieren“/„Installieren“. " +
+                    "Fragt dein Handy zusätzlich nach einer Sicherheitsprüfung (z. B. Xiaomi/Samsung), dort ebenfalls zustimmen."
+                installing = false; progress = -1f
+            }
             else -> {
                 status = "Installation fehlgeschlagen: " + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unbekannt")
                 installing = false; progress = -1f
@@ -184,4 +189,14 @@ object Updater {
 
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) { Updater.onInstallResult(context, intent) }
+}
+
+/** Startet CutLab nach einem Update automatisch wieder (Android beendet die App beim Aktualisieren). */
+class AppUpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        try {
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {}
+    }
 }
