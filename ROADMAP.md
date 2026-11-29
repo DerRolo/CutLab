@@ -10,6 +10,7 @@ Stand: Version 1.x. Reihenfolge = grobe Priorität. Nichts hiervon ist versproch
 - [ ] Mehrere Untertitel-Stile gleichzeitig (z. B. pro Sprecher)
 
 ## Danach
+- [ ] Android: Hauptclip verschieben, drehen, zuschneiden und Füllen wie in der Web-App; Drehen und Zuschneiden für Bilder und Overlay-Videos
 - [ ] Echte Überblendung zweier Clips (Bilder ineinander) und Wischen; Ein-/Ausblenden für Text und Bilder
 - [ ] Wellenform auch bei Video-Clips
 - [ ] Geschwindigkeit pro Clip (Zeitlupe/Zeitraffer)

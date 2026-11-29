@@ -2,6 +2,23 @@
 
 Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.
 
+## Update 14 (Web-App)
+- **Bildformat sichtbar:** Das Bild (9:16, 16:9, 1:1) ist in der Vorschau jetzt ein graues Feld mit Rand auf schwarzem Grund, dazu ein Etikett mit Format und Größe (z. B. 16:9 · 1280×720). Was im grauen Feld liegt, wird exportiert; leere Stellen sind im Export schwarz
+- **Video 1 und Overlay frei bearbeiten:** In der Vorschau auf das Bild tippen oder klicken, dann erscheint der weiße Rahmen. Bild ziehen = verschieben, Eckpunkte = größer/kleiner, Kantenpunkte = zuschneiden, grüner Kreis oben = drehen (rastet bei 0°/90°). Mit zwei Fingern größer/kleiner und drehen, am PC Mausrad = Größe
+- Im Bereich unten: Einpassen, Füllen (Bildfläche komplett ausfüllen), 90° drehen, Zurücksetzen, Zuschnitt entfernen, Regler für Größe und Drehung
+- Antippen wählt jetzt das Element unter dem Finger aus. Noch mal auf das ausgewählte Element tippen oder auf leere Fläche = abwählen, leere Fläche ohne Auswahl = Abspielen/Anhalten
+- **Fehler behoben:** Der Lautstärkeregler und der Stumm-Knopf (Update 11) funktionierten in der Web-App nicht; behoben und getestet
+- Bereich unten ist am PC zweispaltig und auf dem Handy niedriger, damit die Vorschau groß bleibt
+- Noch nicht in der Android-App (dort: Overlay-Video wie bisher; Hauptclip drehen/zuschneiden kommt später)
+
+## Update 13 (Web-App)
+- **Zeitleiste mit der Maus schieben:** In die Zeitleiste klicken, gedrückt halten und ziehen. Auch das Mausrad schiebt die Zeit. Ein schon ausgewähltes Element lässt sich mit der Maus sofort ziehen
+- **Auch während des Abspielens:** Solange du die Zeitleiste bewegst, wartet die Wiedergabe und läuft danach von der neuen Stelle weiter (Handy und PC)
+- **Spurhöhe:** Neuer Knopf (Ebenen-Symbol) neben dem Zoom schaltet die Spuren klein, mittel, groß. Taste [ und ]
+- **Tastenkürzel wie bei DaVinci Resolve:** Leertaste, J/K/L, Pfeile (Bild/Sekunde), ↑↓ Schnittpunkte, Pos1/Ende, S oder Strg+B schneiden, Strg+Z, Strg+S, Strg+E, +/−, Umschalt+Z (alles einpassen), F, Esc. Liste im Menü unter „Steuerung & Tastenkürzel (PC)“
+- **Untertitel:** Neues Modell „Beste Qualität“ (Whisper large-v3-turbo, braucht WebGPU, also Chrome/Edge am Computer, einmalig ca. 1,5 GB). Geräuschbeschreibungen wie [Musik] oder (Applaus) und bekannte Whisper-Erfindungen („Untertitel der Amara.org-Community“) werden entfernt. Leise Aufnahmen werden vor der Erkennung angehoben
+- Untertitel-Modell konnte hier nicht live getestet werden (kein Internet für den Modell-Download)
+
 ## Update 12 (Web-App, Fehlerbehebung iPhone/iPad)
 - **Spulen während der Wiedergabe:** Wer die Zeitleiste anfasst und verschiebt, hält das Video an. Vorher schob der Abspieltakt die Position sofort zurück, das Video lief einfach weiter
 - **Untertitel:** Die Sprache steht jetzt standardmäßig auf der Sprache des Geräts (merkt sich deine letzte Wahl) statt auf „Automatisch"

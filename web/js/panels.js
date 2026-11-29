@@ -17,6 +17,36 @@ const fadeRow = (label, act, cur) => `<div class="row"><span class="rl">${label}
 const nextClipOf = (p, it) => [...p.clips].filter(c => c.startMs > it.startMs).sort((a, b) => a.startMs - b.startMs)[0];
 const chip = (label, on, act, extra = '') => `<button class="chip${on ? ' on' : ''}" data-act="${act}" ${extra}>${label}</button>`;
 
+// ---- Bild transformieren (Hauptclip + Overlay-Video) ----
+const rotRow = it => `<div class="row"><span class="rl">Drehung</span><input type="range" class="rng" id="xrotr" min="-180" max="180" step="1" value="${it.rot || 0}"><span class="val" id="xrotv">${Math.round(it.rot || 0)}°</span></div>`;
+function xformRows(kind, it) {
+  const sizeKey = kind === 'clip' ? 'sc' : 'scale', mn = kind === 'clip' ? 0.1 : 0.05, mx = kind === 'clip' ? 4 : 2;
+  const cropped = (it.cl || 0) + (it.ct || 0) + (it.cr || 0) + (it.cb || 0) > 0;
+  return `<div class="row"><span class="rl wide">Bild</span><div class="chips">${chip('Einpassen', false, 'xfit')}${chip('Füllen', false, 'xfill')}${chip('↻ 90°', false, 'xrot')}${chip('Zurücksetzen', false, 'xreset')}${cropped ? chip('Zuschnitt weg', false, 'xcrop') : ''}${infoBtn('Bild verschieben und verformen', 'Tippe in der Vorschau auf das Bild: Dann siehst du den weißen Rahmen.\n• Bild ziehen = verschieben\n• Eckpunkt ziehen = größer/kleiner\n• Kantenpunkt ziehen = zuschneiden\n• grüner Kreis oben = drehen\n• zwei Finger = größer/kleiner und drehen, am PC Mausrad = Größe\n\nEinpassen: ganzes Bild sichtbar (evtl. Ränder). Füllen: Bildfläche komplett ausfüllen (Rand wird abgeschnitten). Das graue Feld in der Vorschau ist dein Bildformat, leere Stellen werden im Export schwarz.')}</div></div>` +
+    `<div class="row"><span class="rl">Größe</span><input type="range" class="rng" data-size="${sizeKey}" min="${mn}" max="${mx}" step="0.005" value="${it[sizeKey] ?? 1}"></div>` + rotRow(it);
+}
+function bindXform(el, kind, it) {
+  const sizeKey = kind === 'clip' ? 'sc' : 'scale';
+  const vm = () => { const e = S.engine.els.get(it.id); return { w: (e && e.el.videoWidth) || (it.aspect || 0.5625) * 1000, h: (e && e.el.videoHeight) || 1000 }; };
+  const A = S.engine.canvas, W = () => A.width, H = () => A.height;
+  const cropAspect = () => { const v = vm(); return (v.w * (1 - (it.cl || 0) - (it.cr || 0))) / (v.h * (1 - (it.ct || 0) - (it.cb || 0))); };
+  const q = (a, f) => { const b = el.querySelector(`[data-act=${a}]`); if (b) b.onclick = () => change(f); };
+  q('xfit', () => { if (kind === 'clip') { it.sc = 1; it.x = 0.5; it.y = 0.5; } else { const v = vm(), ar = v.w / v.h; it.scale = Math.min(1, (H() / W()) * ar); it.x = 0.5; it.y = 0.5; } });
+  q('xfill', () => {
+    const v = vm(), ar = v.w / v.h;
+    if (kind === 'clip') it.sc = Math.max(W() / v.w, H() / v.h) / Math.min(W() / v.w, H() / v.h);
+    else it.scale = Math.max(1, (H() / W()) * ar);
+    it.x = 0.5; it.y = 0.5;
+  });
+  q('xrot', () => { it.rot = Math.round((((it.rot || 0) + 90 + 180) % 360 + 360) % 360 - 180); });
+  q('xreset', () => { if (kind === 'clip') it.sc = 1; else it.scale = 0.5; it.x = 0.5; it.y = 0.5; it.rot = 0; it.cl = it.ct = it.cr = it.cb = 0; });
+  q('xcrop', () => { it.cl = it.ct = it.cr = it.cb = 0; });
+  bindSize(el, (k, v) => { it[k] = v; });
+  const rr = el.querySelector('#xrotr'), rv = el.querySelector('#xrotv');
+  rr.oninput = () => { const d = +rr.value; live(() => { it.rot = d; }); rv.textContent = d + '°'; };
+  rr.ondblclick = () => { live(() => { it.rot = 0; }); rr.value = 0; rv.textContent = '0°'; };
+}
+
 export function renderPanel(el, hooks) {
   const p = S.project;
   let h = '', bind = () => {};
@@ -31,13 +61,12 @@ export function renderPanel(el, hooks) {
       h = `<button class="chip wide" data-act="edit">${ic('edit', 16)} Text ändern</button>` + colorRow('Schrift', 'color', it.color, PALETTE) + colorRow('Kontur', 'outline', it.outline || 'none', OUTLINES) + sizeRow('Schriftgröße', 'size', it.size, 0.02, 0.2);
       bind = () => { bindDots(el, c => { it[c.key] = c.v; }); bindSize(el, (k, v) => { it[k] = v; }); el.querySelector('[data-act=edit]').onclick = () => hooks.editText(); };
     } else if (sel.kind === 'video') {
-      h = `<div class="chips">${chip(it.muted ? 'Ton aus' : 'Ton an', it.muted, 'mute')}${[[0, 'Ohne Fade'], [300, 'Fade 0,3 s'], [600, 'Fade 0,6 s'], [1000, 'Fade 1 s']].map(([ms, l]) => chip(l, it.fadeMs === ms, 'fade', `data-ms="${ms}"`)).join('')}</div>` + volRow(it.gainDb || 0) +
-        `<div class="row"><span class="rl wide">Größe (oder mit zwei Fingern in der Vorschau)</span></div><div class="row"><input type="range" class="rng" data-size="scale" min="0.1" max="1.5" step="0.005" value="${it.scale}"></div>`;
+      h = `<div class="chips">${chip(it.muted ? 'Ton aus' : 'Ton an', it.muted, 'mute')}${[[0, 'Ohne Fade'], [300, 'Fade 0,3 s'], [600, 'Fade 0,6 s'], [1000, 'Fade 1 s']].map(([ms, l]) => chip(l, it.fadeMs === ms, 'fade', `data-ms="${ms}"`)).join('')}</div>` + volRow(it.gainDb || 0) + xformRows('video', it);
       bind = () => {
         bindVol(el, () => it.gainDb || 0, db => { it.gainDb = db; });
         el.querySelector('[data-act=mute]').onclick = () => { change(() => { it.muted = !it.muted; }); };
         el.querySelectorAll('[data-act=fade]').forEach(b => b.onclick = () => change(() => { it.fadeMs = +b.dataset.ms; }));
-        bindSize(el, (k, v) => { it[k] = v; });
+        bindXform(el, 'video', it);
       };
     } else if (sel.kind === 'image') {
       h = `<div class="row"><span class="rl wide">Größe (oder mit zwei Fingern in der Vorschau)</span></div><div class="row"><input type="range" class="rng" data-size="scale" min="0.05" max="1.5" step="0.005" value="${it.scale}"></div>`;
@@ -45,11 +74,12 @@ export function renderPanel(el, hooks) {
     } else if (sel.kind === 'clip' || sel.kind === 'audio') {
       const next = sel.kind === 'clip' ? nextClipOf(p, it) : null;
       const TR = [[0, 'Kein'], [500, '0,5 s'], [1000, '1 s']];
-      h = (sel.kind === 'audio' ? `<div class="hint">${esc(it.name)}</div>` : '') + volRow(it.gainDb || 0) +
+      h = (sel.kind === 'clip' ? xformRows('clip', it) : '') + (sel.kind === 'audio' ? `<div class="hint">${esc(it.name)}</div>` : '') + volRow(it.gainDb || 0) +
         fadeRow('Einblenden', 'fin', it.fadeInMs || 0) + fadeRow('Ausblenden', 'fout', it.fadeOutMs || 0) +
         (sel.kind === 'clip' ? `<div class="row"><span class="rl">Übergang</span><div class="chips">${next ? TR.map(([ms, l]) => chip(l, (it.fadeOutMs || 0) === ms && (next.fadeInMs || 0) === ms, 'trans', `data-ms="${ms}"`)).join('') : '<span class="hint">Kein weiterer Clip danach.</span>'}${infoBtn('Übergang', 'Blendet den Clip am Ende aus und den nächsten Clip am Anfang ein (Schwarzblende). Die Länge gilt für beide Seiten.\nOhne Lücke entsteht ein weicher Schnitt, mit Lücke blendet das Bild durch Schwarz.')}</div></div>` : '') +
         `<div class="row"><span class="hint">${infoBtn('Ein-/Ausblenden', FADE_INFO)} Ein-/Ausblenden</span></div>`;
       bind = () => {
+        if (sel.kind === 'clip') bindXform(el, 'clip', it);
         bindVol(el, () => it.gainDb || 0, db => { it.gainDb = db; });
         const lim = (ms, other) => Math.max(0, Math.min(ms, it.durMs - other));
         el.querySelectorAll('[data-act=fin]').forEach(b => b.onclick = () => change(() => { it.fadeInMs = lim(+b.dataset.ms, it.fadeOutMs || 0); }));
@@ -88,15 +118,7 @@ function bindDots(el, set) {
 function bindSize(el, set) {
   el.querySelectorAll('[data-size]').forEach(r => {
     const lab = el.querySelector(`[data-sizeval="${r.dataset.size}"]`);
-    const mb = el.querySelector('#volm');
-  const icon = db => { if (mb) mb.innerHTML = ic(db <= -60 ? 'volumeoff' : 'volume', 20); };
-  if (mb) mb.onclick = () => {
-    const cur = get();
-    let db;
-    if (cur > -60) { beforeMute = cur; db = -60; } else db = beforeMute > -60 ? beforeMute : 0;
-    live(() => set(db)); r.value = clamp(db, -60, 12); lab.textContent = dbLabel(db); icon(db);
-  };
-  r.oninput = () => { live(() => set(r.dataset.size, +r.value)); if (lab) lab.textContent = Math.round(r.value * 1000); };
+    r.oninput = () => { live(() => set(r.dataset.size, +r.value)); if (lab) lab.textContent = Math.round(r.value * 1000); };
   });
   el.querySelectorAll('[data-sizeval]').forEach(b => b.onclick = async () => {
     const lo = Math.round(b.dataset.lo * 1000), hi = Math.round(b.dataset.hi * 1000);
@@ -109,14 +131,22 @@ let beforeMute = 0;
 function bindVol(el, get, set) {
   const r = el.querySelector('#vol'), lab = el.querySelector('#volv');
   if (!r) return;
+  const mb = el.querySelector('#volm');
+  const icon = db => { if (mb) mb.innerHTML = ic(db <= -60 ? 'volumeoff' : 'volume', 20); };
+  if (mb) mb.onclick = () => {
+    const cur = get();
+    let db;
+    if (cur > -60) { beforeMute = cur; db = -60; } else db = beforeMute > -60 ? beforeMute : 0;
+    live(() => set(db)); r.value = clamp(db, -60, 12); lab.textContent = dbLabel(db); icon(db);
+  };
   r.oninput = () => { const db = Math.round(+r.value * 2) / 2; live(() => set(db)); lab.textContent = dbLabel(db); icon(db); };
-  r.ondblclick = () => { live(() => set(0)); r.value = 0; lab.textContent = dbLabel(0); };
+  r.ondblclick = () => { live(() => set(0)); r.value = 0; lab.textContent = dbLabel(0); icon(0); };
   let lastTap = 0;
   r.addEventListener('pointerup', () => { const n = Date.now(); if (n - lastTap < 400) r.ondblclick(); lastTap = n; });
   lab.onclick = async () => {
     const v = await promptBox('Lautstärke in dB', get() <= -60 ? '-60' : get().toFixed(1), '0 = unverändert, negativ = leiser, positiv = lauter. −60 oder weniger = aus. Den Regler zweimal antippen setzt auf 0 dB zurück.');
     const n = parseFloat(String(v).replace(',', '.'));
-    if (v != null && !isNaN(n)) { const db = clamp(n, -60, 24); live(() => set(db)); r.value = clamp(db, -60, 12); lab.textContent = dbLabel(db); }
+    if (v != null && !isNaN(n)) { const db = clamp(n, -60, 24); live(() => set(db)); r.value = clamp(db, -60, 12); lab.textContent = dbLabel(db); icon(db); }
   };
 }
 

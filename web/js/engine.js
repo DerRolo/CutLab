@@ -1,5 +1,5 @@
 // Vorschau-Engine: spielt Videos/Ton synchron zur Zeitleiste und zeichnet alles auf eine Canvas.
-import { dbToLin, kindOfFile, fadeFactor } from './model.js';
+import { dbToLin, kindOfFile, fadeFactor, xform, xpt, xinv, xbounds, isXform } from './model.js';
 import { Painter } from './painter.js';
 
 export class Engine {
@@ -175,15 +175,13 @@ export class Engine {
   render(pos, p, sel, ui) {
     const c = this.c, w = this.canvas.width, h = this.canvas.height;
     this.painter.bounds.clear();
-    c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+    c.fillStyle = ui ? '#2b2b33' : '#000'; c.fillRect(0, 0, w, h);       // Vorschau: leere Flaeche grau (wird im Export schwarz)
     // Hauptspur
     const clip = p.clips.find(x => pos >= x.startMs && pos < x.startMs + x.durMs);
     if (clip) {
       const e = this.els.get(clip.id);
       if (e && e.el.readyState >= 2) {
-        const vw = e.el.videoWidth || 1, vh = e.el.videoHeight || 1;
-        const s = Math.min(w / vw, h / vh);
-        c.drawImage(e.el, (w - vw * s) / 2, (h - vh * s) / 2, vw * s, vh * s);
+        this.drawVideoLike(c, 'clip', clip, e.el, w, h, 1);
         const f = fadeFactor(clip, pos);
         if (f < 1) { c.fillStyle = `rgba(0,0,0,${1 - f})`; c.fillRect(0, 0, w, h); }     // Ein-/Ausblenden ueber Schwarz
       }
@@ -191,18 +189,50 @@ export class Engine {
     // Overlay-Videos
     for (const v of [...p.videos].sort((a, b) => a.track - b.track)) {
       if (!(pos >= v.startMs && pos < v.startMs + v.durMs)) continue;
-      const dw = v.scale * w, dh = dw / (v.aspect || 0.5625);
-      const x = v.x * w - dw / 2, y = v.y * h - dh / 2;
-      this.painter.bounds.set(v.id, { l: x, t: y, r: x + dw, b: y + dh });
       const e = this.els.get(v.id);
-      if (e && e.el.readyState >= 2) {
-        c.globalAlpha = this.videoAlpha(v, pos);
-        c.drawImage(e.el, x, y, dw, dh);
-        c.globalAlpha = 1;
-      }
+      if (e && e.el.readyState >= 2) this.drawVideoLike(c, 'video', v, e.el, w, h, this.videoAlpha(v, pos));
+      else { const g = xform('video', v, w, h, v.aspect || 0.5625, 1); this.painter.bounds.set(v.id, xbounds(g)); }
     }
     this.painter.draw(c, w, h, pos, p);
     if (ui) this.drawSelection(c, w, h, sel);
+  }
+
+  drawVideoLike(c, kind, it, el, w, h, alpha) {
+    const vw = el.videoWidth || 1, vh = el.videoHeight || 1, g = xform(kind, it, w, h, vw, vh);
+    c.save(); c.translate(g.cx, g.cy); c.rotate(g.rot); c.globalAlpha = alpha;
+    c.drawImage(el, vw * g.cl, vh * g.ct, vw * (1 - g.cl - g.cr), vh * (1 - g.ct - g.cb), g.l0, g.t0, g.l1 - g.l0, g.t1 - g.t0);
+    c.restore();
+    this.painter.bounds.set(it.id, xbounds(g));
+  }
+
+  // Was liegt an dieser Stelle (oberstes zuerst)?
+  hit(x, y, p) {
+    const kindOf = id => p.clips.some(i => i.id === id) ? 'clip' : p.videos.some(i => i.id === id) ? 'video' : p.images.some(i => i.id === id) ? 'image' : p.texts.some(i => i.id === id) ? 'text' : p.subs.some(i => i.id === id) ? 'sub' : null;
+    for (const id of [...this.painter.bounds.keys()].reverse()) {
+      const b = this.painter.bounds.get(id);
+      let inside;
+      if (b.g) { const q = xinv(b.g, x, y); inside = q.x >= b.g.l0 && q.x <= b.g.l1 && q.y >= b.g.t0 && q.y <= b.g.t1; }
+      else inside = x >= b.l && x <= b.r && y >= b.t && y <= b.b;
+      const kind = inside && kindOf(id);
+      if (kind) return { id, kind };
+    }
+    return null;
+  }
+
+  // Griffe zum Transformieren (Video): Ecken = Groesse, Kanten = Zuschneiden, oben = Drehen
+  xHandles(sel, w) {
+    const b = sel && isXform(sel.kind) && this.painter.bounds.get(sel.id);
+    if (!b || !b.g) return null;
+    const g = b.g, k = w / 360, mx = (g.l0 + g.l1) / 2, my = (g.t0 + g.t1) / 2;
+    const rad0 = 17 * k, ch = this.canvas.height;
+    const P = (x, y) => { const q = xpt(g, x, y); return { x: Math.min(w - rad0, Math.max(rad0, q.x)), y: Math.min(ch - rad0, Math.max(rad0, q.y)) }; };       // Griffe bleiben im sichtbaren Bild erreichbar
+    return { g, k, pts: { tl: P(g.l0, g.t0), tr: P(g.l1, g.t0), br: P(g.l1, g.t1), bl: P(g.l0, g.t1), l: P(g.l0, my), r: P(g.l1, my), t: P(mx, g.t0), b: P(mx, g.t1), rot: P(mx, g.t0 - 34 * k) } };
+  }
+  hitHandle(sel, cx, cy, w) {
+    const H = this.xHandles(sel, w); if (!H) return null;
+    const rad = 17 * H.k;
+    for (const n of ['rot', 'tl', 'tr', 'br', 'bl', 'l', 'r', 't', 'b']) if (Math.hypot(cx - H.pts[n].x, cy - H.pts[n].y) <= rad) return n;
+    return null;
   }
 
   // Auswahlrahmen mit Stift, Papierkorb und Schliessen-Knopf
@@ -213,7 +243,24 @@ export class Engine {
     const pt = (x, y) => ({ x: cl(x, rad, w - rad), y: cl(y, rad, h - rad) });
     return { r, rad, pen: pt(r.r, r.t), del: pt(r.l, r.t), close: pt(r.r, r.b) };
   }
+  drawXSelection(c, w, sel) {
+    const H = this.xHandles(sel, w); if (!H) return;
+    const { pts, k, g } = H;
+    c.save();
+    c.strokeStyle = '#fff'; c.lineWidth = 2 * k;
+    c.beginPath(); [pts.tl, pts.tr, pts.br, pts.bl].forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.closePath(); c.stroke();
+    if (!this.hideHandles) {
+      c.beginPath(); c.moveTo(pts.t.x, pts.t.y); c.lineTo(pts.rot.x, pts.rot.y); c.stroke();
+      c.fillStyle = '#4dd0b8'; c.beginPath(); c.arc(pts.rot.x, pts.rot.y, 9 * k, 0, 7); c.fill();
+      c.fillStyle = '#000'; c.font = `bold ${12 * k}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↻', pts.rot.x, pts.rot.y + k);
+      c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 1 * k;
+      for (const n of ['tl', 'tr', 'br', 'bl']) { const q = pts[n], s = 9 * k; c.save(); c.translate(q.x, q.y); c.rotate(g.rot); c.fillRect(-s / 2, -s / 2, s, s); c.strokeRect(-s / 2, -s / 2, s, s); c.restore(); }
+      for (const n of ['l', 'r', 't', 'b']) { const q = pts[n], horiz = n === 't' || n === 'b'; c.save(); c.translate(q.x, q.y); c.rotate(g.rot); const a = horiz ? 16 * k : 5 * k, b2 = horiz ? 5 * k : 16 * k; c.fillRect(-a / 2, -b2 / 2, a, b2); c.strokeRect(-a / 2, -b2 / 2, a, b2); c.restore(); }
+    }
+    c.restore();
+  }
   drawSelection(c, w, h, sel) {
+    if (sel && isXform(sel.kind)) return this.drawXSelection(c, w, sel);
     const H = this.handles(sel, w, h);
     if (!H) return;
     c.strokeStyle = '#fff'; c.lineWidth = 2 * w / 360;

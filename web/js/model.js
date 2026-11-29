@@ -92,3 +92,26 @@ export function kindOfFile(f) {
   for (const k of Object.keys(EXT)) if (EXT[k].split(' ').includes(ext)) return k;
   return 'video';
 }
+
+
+// ---- Geometrie von Video-Elementen (Hauptclip und Overlay): Mitte, Groesse, Drehung, Zuschnitt ----
+// x/y = Mitte des GANZEN Bildes (Anteil der Bildflaeche), sc (Clip: 1 = einpassen) bzw. scale (Overlay: Breite als Anteil), rot in Grad,
+// Zuschnitt cl/ct/cr/cb als Anteil der Quelle. So bleibt das Bild beim Zuschneiden an seiner Stelle.
+export function xform(kind, it, w, h, vw, vh) {
+  vw = vw || 1; vh = vh || 1;
+  let FW, FH;
+  if (kind === 'clip') { const s = Math.min(w / vw, h / vh) * (it.sc ?? 1); FW = vw * s; FH = vh * s; }
+  else { FW = (it.scale ?? 0.5) * w; FH = FW * vh / vw; }
+  const cl = it.cl || 0, ct = it.ct || 0, cr = it.cr || 0, cb = it.cb || 0;
+  return {
+    cx: (it.x ?? 0.5) * w, cy: (it.y ?? 0.5) * h, rot: (it.rot || 0) * Math.PI / 180, FW, FH, vw, vh, cl, ct, cr, cb,
+    l0: -FW / 2 + cl * FW, t0: -FH / 2 + ct * FH, l1: FW / 2 - cr * FW, t1: FH / 2 - cb * FH
+  };
+}
+export function xpt(g, lx, ly) { const c = Math.cos(g.rot), s = Math.sin(g.rot); return { x: g.cx + lx * c - ly * s, y: g.cy + lx * s + ly * c }; }
+export function xinv(g, px, py) { const dx = px - g.cx, dy = py - g.cy, c = Math.cos(-g.rot), s = Math.sin(-g.rot); return { x: dx * c - dy * s, y: dx * s + dy * c }; }
+export function xbounds(g) {
+  const ps = [xpt(g, g.l0, g.t0), xpt(g, g.l1, g.t0), xpt(g, g.l1, g.t1), xpt(g, g.l0, g.t1)];
+  return { l: Math.min(...ps.map(p => p.x)), r: Math.max(...ps.map(p => p.x)), t: Math.min(...ps.map(p => p.y)), b: Math.max(...ps.map(p => p.y)), g };
+}
+export const isXform = kind => kind === 'clip' || kind === 'video';
