@@ -1,6 +1,6 @@
 // Einstellungs-Leiste unter der Timeline (je nach Auswahl), Dialoge, Listen
 import { S, emit, live, change, select, selectedItem, split, deleteSelected, undo, savePreset, deletePreset, toggleDefaultPreset, applyPreset, trackItems, listProjects, deleteProject, renameProject, loadProject, newProj, saveNow } from './state.js';
-import { find, listOf, laneOf, dbLabel, trackName, evenWords, fmtTime, clamp, uid } from './model.js';
+import { find, listOf, laneOf, dbLabel, trackName, evenWords, fmtTime, clamp, uid, fadeInOf, fadeOutOf, picInOf, picOutOf, isXform } from './model.js';
 import { ic, esc, infoBtn, modal, promptBox, confirmBox, alertBox } from './ui.js';
 
 const PALETTE = ['#ffffff', '#ffd400', '#00e5ff', '#ff4081', '#69f0ae', '#ff5252'];
@@ -10,26 +10,77 @@ let subTab = 0;
 const dots = (key, cur, cols) => `<span class="dots" data-key="${key}">${cols.map(c => `<button class="dot${c === cur ? ' on' : ''}${c === 'none' ? ' none' : ''}" data-c="${c}" style="background:${c === 'none' ? 'transparent' : c}">${c === 'none' ? '✕' : ''}</button>`).join('')}</span>`;
 const colorRow = (label, key, cur, cols) => `<div class="row"><span class="rl">${label}</span>${dots(key, cur, cols)}</div>`;
 const sizeRow = (label, key, v, lo, hi) => `<div class="row"><span class="rl">${label}</span><input type="range" class="rng" data-size="${key}" min="${lo}" max="${hi}" step="${(hi - lo) / 200}" value="${v}"><button class="val" data-sizeval="${key}" data-lo="${lo}" data-hi="${hi}">${Math.round(v * 1000)}</button></div>`;
-const volRow = (db, id = 'vol') => `<div class="row vol"><button class="vi vmute" id="${id}m" title="Stumm / wieder laut">${ic(db <= -60 ? 'volumeoff' : 'volume', 20)}</button><input type="range" class="rng" id="${id}" min="-60" max="12" step="0.5" value="${clamp(db, -60, 12)}"><button class="val db" id="${id}v">${dbLabel(db)}</button>${infoBtn('Lautstärke', '0 dB = Originallautstärke. Negativ = leiser, positiv = lauter (bis +12 dB). −60 dB = aus.\nDen Wert rechts antippen und genau eintippen, oder den Regler zweimal antippen für 0 dB.')}</div>`;
-const FADES = [[0, 'Aus'], [300, '0,3 s'], [600, '0,6 s'], [1000, '1 s'], [2000, '2 s']];
-const FADE_INFO = 'Einblenden / Ausblenden: Lautstärke (und bei Videos das Bild) wird am Anfang bzw. Ende weich hoch- oder heruntergeregelt.\nDu kannst auch die weißen Punkte oben im ausgewählten Element in der Timeline ziehen.';
-const fadeRow = (label, act, cur) => `<div class="row"><span class="rl">${label}</span><div class="chips">${FADES.map(([ms, l]) => chip(l, cur === ms, act, `data-ms="${ms}"`)).join('')}</div></div>`;
-const nextClipOf = (p, it) => [...p.clips].filter(c => c.startMs > it.startMs).sort((a, b) => a.startMs - b.startMs)[0];
 const chip = (label, on, act, extra = '') => `<button class="chip${on ? ' on' : ''}" data-act="${act}" ${extra}>${label}</button>`;
+const icoBtn = (icon, title, act, on = false) => `<button class="chip ico${on ? ' on' : ''}" data-act="${act}" title="${title}" aria-label="${title}">${ic(icon, 20)}</button>`;
+const nextClipOf = (p, it) => [...p.clips].filter(c => c.startMs > it.startMs).sort((a, b) => a.startMs - b.startMs)[0];
+const FADES = [[0, 'Aus'], [300, '0,3 s'], [600, '0,6 s'], [1000, '1 s'], [2000, '2 s']];
+const snap90 = (v, z = 5) => { const q = Math.round(v / 90) * 90; return Math.abs(v - q) < z ? q : v; };
 
-// ---- Bild transformieren (Hauptclip + Overlay-Video) ----
-const rotRow = it => `<div class="row"><span class="rl">Drehung</span><input type="range" class="rng" id="xrotr" min="-180" max="180" step="1" value="${it.rot || 0}"><span class="val" id="xrotv">${Math.round(it.rot || 0)}°</span></div>`;
-function xformRows(kind, it) {
-  const sizeKey = kind === 'clip' ? 'sc' : 'scale', mn = kind === 'clip' ? 0.1 : 0.05, mx = kind === 'clip' ? 4 : 2;
-  const cropped = (it.cl || 0) + (it.ct || 0) + (it.cr || 0) + (it.cb || 0) > 0;
-  return `<div class="row"><span class="rl wide">Bild</span><div class="chips">${chip('Einpassen', false, 'xfit')}${chip('Füllen', false, 'xfill')}${chip('↻ 90°', false, 'xrot')}${chip('Zurücksetzen', false, 'xreset')}${cropped ? chip('Zuschnitt weg', false, 'xcrop') : ''}${infoBtn('Bild verschieben und verformen', 'Tippe in der Vorschau auf das Bild: Dann siehst du den weißen Rahmen.\n• Bild ziehen = verschieben\n• Eckpunkt ziehen = größer/kleiner\n• Kantenpunkt ziehen = zuschneiden\n• grüner Kreis oben = drehen\n• zwei Finger = größer/kleiner und drehen, am PC Umschalt + Mausrad = Größe, Mausrad allein zoomt die Ansicht\n\nEinpassen: ganzes Bild sichtbar (evtl. Ränder). Füllen: Bildfläche komplett ausfüllen (Rand wird abgeschnitten). Das graue Feld in der Vorschau ist dein Bildformat, leere Stellen werden im Export schwarz.')}</div></div>` +
-    `<div class="row"><span class="rl">Größe</span><input type="range" class="rng" data-size="${sizeKey}" min="${mn}" max="${mx}" step="0.005" value="${it[sizeKey] ?? 1}"></div>` + rotRow(it);
+// ---- Panel-Zustand: Reiter und Einklappen ----
+let pTab = 'basis', pOpen = true, rowsReg = [];
+try { pOpen = localStorage.getItem('cutlab-panel') !== '0'; } catch (e) {}
+const savePOpen = () => { try { localStorage.setItem('cutlab-panel', pOpen ? '1' : '0'); } catch (e) {} };
+
+// Einheitliche Zeile: Symbol | Regler | Wert (Wert antippen = eintippen, Regler zweimal antippen = Standardwert)
+function nrow(o) {
+  rowsReg.push(o);
+  const i = rowsReg.length - 1, v = o.get();
+  const left = o.mute ? `<button class="ri vmute" data-nr-m="${i}" title="${o.title}">${ic(o.iconFor(v), 20)}</button>` : `<span class="ri" title="${o.title}">${ic(o.icon, 20)}</span>`;
+  return `<div class="row nr" data-nr="${i}">${left}<input type="range" class="rng" min="${o.lo}" max="${o.hi}" step="${o.step}" value="${Math.min(o.hi, Math.max(o.lo, v))}" aria-label="${o.title}"><button class="val" data-nr-v="${i}" title="${o.title} eintippen">${o.fmt(v)}</button></div>`;
+}
+let beforeMute = 0;
+function bindRows(el) {
+  el.querySelectorAll('.nr').forEach(row => {
+    const o = rowsReg[+row.dataset.nr], r = row.querySelector('.rng'), lab = row.querySelector('.val'), mb = row.querySelector('[data-nr-m]');
+    const show = v => { r.value = Math.min(o.hi, Math.max(o.lo, v)); lab.textContent = o.fmt(v); if (mb) mb.innerHTML = ic(o.iconFor(v), 20); };
+    const put = v => { live(() => o.set(v)); show(v); o.after && o.after(); };
+    r.oninput = () => { let v = +r.value; if (o.snap) v = o.snap(v); put(v); };
+    r.ondblclick = () => put(o.def);
+    let lastTap = 0;
+    r.addEventListener('pointerup', () => { const n = Date.now(); if (n - lastTap < 400) r.ondblclick(); lastTap = n; });
+    lab.onclick = async () => {
+      const s = await promptBox(o.title, o.edit(o.get()), o.hint || '', 'decimal');
+      const n = parseFloat(String(s).replace(',', '.'));
+      if (s != null && !isNaN(n)) put(Math.min(o.max ?? o.hi, Math.max(o.min ?? o.lo, n / (o.unit || 1))));
+    };
+    if (mb) mb.onclick = () => {
+      const cur = o.get();
+      let v; if (cur > -60) { beforeMute = cur; v = -60; } else v = beforeMute > -60 ? beforeMute : 0;
+      put(v);
+    };
+  });
+}
+/** Werte in den Zeilen nachziehen, wenn sie ausserhalb geaendert wurden (z. B. Ziehen in der Vorschau). */
+export function syncPanel(el) {
+  el.querySelectorAll('.nr').forEach(row => {
+    const o = rowsReg[+row.dataset.nr]; if (!o) return;
+    const r = row.querySelector('.rng'); if (document.activeElement === r) return;
+    const v = o.get(), s = o.fmt(v), lab = row.querySelector('.val');
+    if (lab.textContent !== s) { lab.textContent = s; r.value = Math.min(o.hi, Math.max(o.lo, v)); const mb = row.querySelector('[data-nr-m]'); if (mb) mb.innerHTML = ic(o.iconFor(v), 20); }
+  });
+}
+const volRows = (items, set) => nrow({ title: 'Lautstärke in dB', mute: true, iconFor: v => (v <= -60 ? 'volumeoff' : 'volume'), lo: -60, hi: 12, min: -60, max: 24, step: 0.5, def: 0,
+  get: () => (items.length ? items[0].gainDb || 0 : 0), set: db => items.forEach(i => set(i, db)), fmt: dbLabel, edit: v => (v <= -60 ? '-60' : v.toFixed(1)),
+  hint: '0 = unverändert, negativ = leiser, positiv = lauter. −60 oder weniger = aus. Regler zweimal antippen setzt auf 0 zurück.', snap: v => Math.round(v * 2) / 2 });
+
+// ---- Basis: Größe, Drehung, Position ----
+function basisRows(kind, it) {
+  const W = S.engine.canvas.width, H = S.engine.canvas.height;
+  const sk = kind === 'clip' ? 'sc' : 'scale', lim = { clip: [0.1, 4], video: [0.05, 4], image: [0.05, 1.5] }[kind];
+  let h = nrow({ title: 'Zoom-Faktor (1 = normal)', icon: 'zoomin', lo: lim[0], hi: lim[1], min: 0.05, max: 8, step: 0.01, def: kind === 'clip' ? 1 : 0.5, get: () => it[sk] ?? 1, set: v => { it[sk] = v; }, fmt: v => v.toFixed(2) + '×', edit: v => v.toFixed(2),
+    snap: v => (kind === 'clip' && Math.abs(v - 1) < 0.03 ? 1 : v) });
+  if (isXform(kind)) h += nrow({ title: 'Drehung in Grad', icon: 'rotate', lo: -180, hi: 180, step: 1, min: -360, max: 360, def: 0, get: () => it.rot || 0, set: v => { it.rot = v; }, fmt: v => Math.round(v) + '°', edit: v => String(Math.round(v * 10) / 10), snap: v => snap90(v) });
+  h += nrow({ title: 'Position X in Pixel', icon: 'swaph', lo: -W, hi: W, step: 1, min: -4 * W, max: 4 * W, def: 0, get: () => ((it.x ?? 0.5) - 0.5) * W, set: v => { it.x = v / W + 0.5; }, fmt: v => Math.round(v) + ' px', edit: v => String(Math.round(v)), snap: v => (Math.abs(v) < 6 ? 0 : v) });
+  h += nrow({ title: 'Position Y in Pixel', icon: 'swapv', lo: -H, hi: H, step: 1, min: -4 * H, max: 4 * H, def: 0, get: () => -((it.y ?? 0.5) - 0.5) * H, set: v => { it.y = 0.5 - v / H; }, fmt: v => Math.round(v) + ' px', edit: v => String(Math.round(v)), snap: v => (Math.abs(v) < 6 ? 0 : v) });
+  if (isXform(kind)) {
+    const cropped = (it.cl || 0) + (it.ct || 0) + (it.cr || 0) + (it.cb || 0) > 0;
+    h += `<div class="row icons">${icoBtn('fit', 'Einpassen (ganzes Bild sichtbar)', 'xfit')}${icoBtn('fill', 'Füllen (Fläche ausfüllen)', 'xfill')}${icoBtn('rot90', '90° drehen', 'xrot')}${icoBtn('reset', 'Zurücksetzen', 'xreset')}${cropped ? icoBtn('crop', 'Zuschnitt entfernen', 'xcrop') : ''}</div>`;
+  }
+  return h;
 }
 function bindXform(el, kind, it) {
-  const sizeKey = kind === 'clip' ? 'sc' : 'scale';
   const vm = () => { const e = S.engine.els.get(it.id); return { w: (e && e.el.videoWidth) || (it.aspect || 0.5625) * 1000, h: (e && e.el.videoHeight) || 1000 }; };
   const A = S.engine.canvas, W = () => A.width, H = () => A.height;
-  const cropAspect = () => { const v = vm(); return (v.w * (1 - (it.cl || 0) - (it.cr || 0))) / (v.h * (1 - (it.ct || 0) - (it.cb || 0))); };
   const q = (a, f) => { const b = el.querySelector(`[data-act=${a}]`); if (b) b.onclick = () => change(f); };
   q('xfit', () => { if (kind === 'clip') { it.sc = 1; it.x = 0.5; it.y = 0.5; } else { const v = vm(), ar = v.w / v.h; it.scale = Math.min(1, (H() / W()) * ar); it.x = 0.5; it.y = 0.5; } });
   q('xfill', () => {
@@ -41,72 +92,100 @@ function bindXform(el, kind, it) {
   q('xrot', () => { it.rot = Math.round((((it.rot || 0) + 90 + 180) % 360 + 360) % 360 - 180); });
   q('xreset', () => { if (kind === 'clip') it.sc = 1; else it.scale = 0.5; it.x = 0.5; it.y = 0.5; it.rot = 0; it.cl = it.ct = it.cr = it.cb = 0; });
   q('xcrop', () => { it.cl = it.ct = it.cr = it.cb = 0; });
-  bindSize(el, (k, v) => { it[k] = v; });
-  const rr = el.querySelector('#xrotr'), rv = el.querySelector('#xrotv');
-  rr.oninput = () => { const d = +rr.value; live(() => { it.rot = d; }); rv.textContent = d + '°'; };
-  rr.ondblclick = () => { live(() => { it.rot = 0; }); rr.value = 0; rv.textContent = '0°'; };
 }
+
+// ---- Effekte: Lautstärke, Ein-/Ausblenden (Ton und Bild getrennt), Übergang ----
+const fadeChips = (cur, act, side) => FADES.map(([ms, l]) => chip(l, cur === ms, act, `data-ms="${ms}" data-side="${side}"`)).join('');
+const frow = (icon, label, cur, act, side) => `<div class="row fr"><span class="ri" title="${label}">${ic(icon, 20)}</span><span class="fl">${label}</span><div class="chips">${fadeChips(cur, act, side)}</div></div>`;
+function fxRows(kind, it, p) {
+  let h = volRows([it], (i, db) => { i.gainDb = db; i.muted = false; });
+  const sym = kind === 'video';
+  h += frow('volume', sym ? 'Ton ein/aus' : 'Ton ein', fadeInOf(it), 'afin', 'l');
+  if (!sym) h += frow('volume', 'Ton aus', fadeOutOf(it), 'afout', 'r');
+  if (kind === 'clip' || kind === 'video') {
+    h += frow('image', sym ? 'Bild ein/aus' : 'Bild ein', picInOf(it), 'vfin', 'l');
+    if (!sym) h += frow('image', 'Bild aus', picOutOf(it), 'vfout', 'r');
+  }
+  if (kind === 'clip') {
+    const next = nextClipOf(p, it), TR = [[0, 'Kein'], [500, '0,5 s'], [1000, '1 s']];
+    h += `<div class="row fr"><span class="ri" title="Übergang zum nächsten Clip">${ic('layers', 20)}</span><span class="fl">Übergang</span><div class="chips">${next ? TR.map(([ms, l]) => chip(l, (it.fadeOutMs || 0) === ms && (next.fadeInMs || 0) === ms, 'trans', `data-ms="${ms}"`)).join('') : '<span class="hint">Kein Clip danach.</span>'}</div></div>`;
+  }
+  return h;
+}
+function bindFx(el, kind, it, p) {
+  const lim = (ms, other) => Math.max(0, Math.min(ms, it.durMs - other));
+  const on = (act, f) => el.querySelectorAll(`[data-act=${act}]`).forEach(b => b.onclick = () => change(() => f(+b.dataset.ms)));
+  const sym = kind === 'video';
+  // Ton aendern: Bild vorher einfrieren, damit es nicht mitlaeuft
+  const freeze = () => { if (it.vIn == null) it.vIn = picInOf(it); if (it.vOut == null) it.vOut = picOutOf(it); };
+  on('afin', ms => { freeze(); if (sym) it.fadeMs = lim(ms, 0); else it.fadeInMs = lim(ms, it.fadeOutMs || 0); });
+  on('afout', ms => { freeze(); it.fadeOutMs = lim(ms, it.fadeInMs || 0); });
+  on('vfin', ms => { it.vIn = lim(ms, sym ? 0 : picOutOf(it)); if (sym) it.vOut = it.vIn; });
+  on('vfout', ms => { it.vOut = lim(ms, picInOf(it)); });
+  const next = kind === 'clip' ? nextClipOf(p, it) : null;
+  on('trans', ms => { it.fadeOutMs = lim(ms, it.fadeInMs || 0); delete it.vOut; next.fadeInMs = Math.max(0, Math.min(ms, next.durMs - (next.fadeOutMs || 0))); delete next.vIn; });
+}
+
+const TAB_INFO = 'BASIS\nZoom-Faktor (1 = normale Größe), Drehung, Position X/Y. Den Wert rechts antippen und genau eintippen, einen Regler zweimal antippen setzt ihn zurück. Die Drehung rastet bei 0°, 90°, 180°. Die Symbole darunter: Einpassen, Füllen, 90° drehen, Zurücksetzen.\n\nEFFEKTE\nLautstärke in dB (Lautsprecher-Symbol = stumm), Ein- und Ausblenden für Ton und Bild getrennt, Übergang zum nächsten Clip. Die weißen Punkte am Element in der Zeitleiste ziehen geht auch.';
+const head = (title, tabs, infoTxt) => `<div class="phead">${tabs ? `<div class="ptabs">${[['basis', 'Basis'], ['fx', 'Effekte']].map(([k, l]) => `<button class="ptab${pTab === k ? ' on' : ''}" data-ptab="${k}">${l}</button>`).join('')}</div>` : `<div class="ptitle">${esc(title)}</div>`}<span class="pgrow"></span>${infoTxt ? infoBtn(title || 'Eigenschaften', infoTxt) : ''}<button class="pcol" data-pcol title="${pOpen ? 'Einklappen' : 'Ausklappen'}" aria-label="${pOpen ? 'Einklappen' : 'Ausklappen'}">${ic(pOpen ? 'expand' : 'collapse', 22)}</button></div>`;
 
 export function renderPanel(el, hooks) {
   const p = S.project;
   let h = '', bind = () => {};
+  rowsReg = [];
   const sel = S.sel, it = selectedItem();
+  const wrap = (title, tabs, body, info) => { h = head(title, tabs, info) + (pOpen ? `<div class="pbody">${body}</div>` : ''); };
   if (S.trackSel && !sel) {
     const { kind, lane } = S.trackSel, items = trackItems(kind, lane);
     const hasAudio = ['clip', 'video', 'audio'].includes(kind);
-    h = `<div class="trackhead">Ganze Spur: ${trackName(kind, lane)} (alle ${items.length} Clips)</div>` + (hasAudio ? volRow(items.length ? items[0].gainDb || 0 : 0) : '<div class="hint">Diese Spur hat keinen Ton.</div>');
-    bind = () => bindVol(el, () => items[0]?.gainDb || 0, db => items.forEach(i => { i.gainDb = db; }));
+    wrap('Ganze Spur: ' + trackName(kind, lane), false, `<div class="trackhead">Alle ${items.length} Elemente der Spur</div>` + (hasAudio ? volRows(items, (i, db) => { i.gainDb = db; i.muted = false; }) : '<div class="hint">Diese Spur hat keinen Ton.</div>'), null);
+    bind = () => bindRows(el);
   } else if (sel && it) {
-    if (sel.kind === 'text') {
-      h = `<button class="chip wide" data-act="edit">${ic('edit', 16)} Text ändern</button>` + colorRow('Schrift', 'color', it.color, PALETTE) + colorRow('Kontur', 'outline', it.outline || 'none', OUTLINES) + sizeRow('Schriftgröße', 'size', it.size, 0.02, 0.2);
-      bind = () => { bindDots(el, c => { it[c.key] = c.v; }); bindSize(el, (k, v) => { it[k] = v; }); el.querySelector('[data-act=edit]').onclick = () => hooks.editText(); };
-    } else if (sel.kind === 'video') {
-      h = `<div class="chips">${chip(it.muted ? 'Ton aus' : 'Ton an', it.muted, 'mute')}${[[0, 'Ohne Fade'], [300, 'Fade 0,3 s'], [600, 'Fade 0,6 s'], [1000, 'Fade 1 s']].map(([ms, l]) => chip(l, it.fadeMs === ms, 'fade', `data-ms="${ms}"`)).join('')}</div>` + volRow(it.gainDb || 0) + xformRows('video', it);
+    const k = sel.kind;
+    if (k === 'video' && it.muted) { it.muted = false; it.gainDb = -60; }
+    if (k === 'text') {
+      wrap('Text', false, `<button class="chip wide" data-act="edit">${ic('edit', 16)} Text ändern</button>` + colorRow('Schrift', 'color', it.color, PALETTE) + colorRow('Kontur', 'outline', it.outline || 'none', OUTLINES) + sizeRow('Schriftgröße', 'size', it.size, 0.02, 0.2), 'Text: Schrift- und Konturfarbe, Größe. Position und Größe kannst du auch direkt in der Vorschau ziehen.');
+      bind = () => { bindDots(el, c => { it[c.key] = c.v; }); bindSize(el, (kk, v) => { it[kk] = v; }); el.querySelector('[data-act=edit]')?.addEventListener('click', () => hooks.editText()); };
+    } else if (k === 'clip' || k === 'video' || k === 'image' || k === 'audio') {
+      const tabs = k === 'clip' || k === 'video';
+      const t = tabs ? pTab : (k === 'audio' ? 'fx' : 'basis');
+      const title = { image: 'Bild', audio: 'Musik' }[k];
+      wrap(title, tabs, (k === 'audio' ? `<div class="hint">${esc(it.name)}</div>` : '') + (t === 'basis' ? basisRows(k, it) : fxRows(k, it, p)), tabs ? TAB_INFO : (k === 'audio' ? 'Musik: Lautstärke in dB und Ein-/Ausblenden. Die weißen Punkte am Element in der Zeitleiste ziehen geht auch.' : 'Bild: Größe und Position. In der Vorschau kannst du es auch direkt ziehen oder mit zwei Fingern vergrößern.'));
       bind = () => {
-        bindVol(el, () => it.gainDb || 0, db => { it.gainDb = db; });
-        el.querySelector('[data-act=mute]').onclick = () => { change(() => { it.muted = !it.muted; }); };
-        el.querySelectorAll('[data-act=fade]').forEach(b => b.onclick = () => change(() => { it.fadeMs = +b.dataset.ms; }));
-        bindXform(el, 'video', it);
+        bindRows(el);
+        if (t === 'basis' && isXform(k)) bindXform(el, k, it);
+        if (t === 'fx') {
+          if (k === 'audio') { const lim = (ms, o) => Math.max(0, Math.min(ms, it.durMs - o)); const on = (a, f) => el.querySelectorAll(`[data-act=${a}]`).forEach(b => b.onclick = () => change(() => f(+b.dataset.ms))); on('afin', ms => { it.fadeInMs = lim(ms, it.fadeOutMs || 0); }); on('afout', ms => { it.fadeOutMs = lim(ms, it.fadeInMs || 0); }); }
+          else bindFx(el, k, it, p);
+        }
       };
-    } else if (sel.kind === 'image') {
-      h = `<div class="row"><span class="rl wide">Größe (oder mit zwei Fingern in der Vorschau)</span></div><div class="row"><input type="range" class="rng" data-size="scale" min="0.05" max="1.5" step="0.005" value="${it.scale}"></div>`;
-      bind = () => bindSize(el, (k, v) => { it[k] = v; });
-    } else if (sel.kind === 'clip' || sel.kind === 'audio') {
-      const next = sel.kind === 'clip' ? nextClipOf(p, it) : null;
-      const TR = [[0, 'Kein'], [500, '0,5 s'], [1000, '1 s']];
-      h = (sel.kind === 'clip' ? xformRows('clip', it) : '') + (sel.kind === 'audio' ? `<div class="hint">${esc(it.name)}</div>` : '') + volRow(it.gainDb || 0) +
-        fadeRow('Einblenden', 'fin', it.fadeInMs || 0) + fadeRow('Ausblenden', 'fout', it.fadeOutMs || 0) +
-        (sel.kind === 'clip' ? `<div class="row"><span class="rl">Übergang</span><div class="chips">${next ? TR.map(([ms, l]) => chip(l, (it.fadeOutMs || 0) === ms && (next.fadeInMs || 0) === ms, 'trans', `data-ms="${ms}"`)).join('') : '<span class="hint">Kein weiterer Clip danach.</span>'}${infoBtn('Übergang', 'Blendet den Clip am Ende aus und den nächsten Clip am Anfang ein (Schwarzblende). Die Länge gilt für beide Seiten.\nOhne Lücke entsteht ein weicher Schnitt, mit Lücke blendet das Bild durch Schwarz.')}</div></div>` : '') +
-        `<div class="row"><span class="hint">${infoBtn('Ein-/Ausblenden', FADE_INFO)} Ein-/Ausblenden</span></div>`;
-      bind = () => {
-        if (sel.kind === 'clip') bindXform(el, 'clip', it);
-        bindVol(el, () => it.gainDb || 0, db => { it.gainDb = db; });
-        const lim = (ms, other) => Math.max(0, Math.min(ms, it.durMs - other));
-        el.querySelectorAll('[data-act=fin]').forEach(b => b.onclick = () => change(() => { it.fadeInMs = lim(+b.dataset.ms, it.fadeOutMs || 0); }));
-        el.querySelectorAll('[data-act=fout]').forEach(b => b.onclick = () => change(() => { it.fadeOutMs = lim(+b.dataset.ms, it.fadeInMs || 0); }));
-        el.querySelectorAll('[data-act=trans]').forEach(b => b.onclick = () => change(() => { const ms = +b.dataset.ms; it.fadeOutMs = lim(ms, it.fadeInMs || 0); next.fadeInMs = Math.max(0, Math.min(ms, next.durMs - (next.fadeOutMs || 0))); }));
-      };
-    } else if (sel.kind === 'sub') {
+    } else if (k === 'sub') {
       const st = p.subStyle;
       let body = '';
-      if (subTab === 0) body = `<div class="chips">${[['classic', 'Klassisch'], ['karaoke', 'Karaoke'], ['pop', 'Pop-up']].map(([k, l]) => chip(l, st.kind === k, 'skind', `data-k="${k}"`)).join('')}</div>` + colorRow('Schrift', 'color', st.color, PALETTE) + colorRow('Aktives Wort', 'highlight', st.highlight, PALETTE) + colorRow('Kontur', 'outline', st.outline || 'none', OUTLINES);
+      if (subTab === 0) body = `<div class="chips">${[['classic', 'Klassisch'], ['karaoke', 'Karaoke'], ['pop', 'Pop-up']].map(([kk, l]) => chip(l, st.kind === kk, 'skind', `data-k="${kk}"`)).join('')}</div>` + colorRow('Schrift', 'color', st.color, PALETTE) + colorRow('Aktives Wort', 'highlight', st.highlight, PALETTE) + colorRow('Kontur', 'outline', st.outline || 'none', OUTLINES);
       else if (subTab === 1) body = sizeRow('Schriftgröße', 'size', st.size, 0.025, 0.15);
       else body = `<div class="chips">${chip('Ohne Satzzeichen', st.hidePunct, 'punct')}<span class="hint">Blendet Punkt, Komma usw. aus.<br>Der Text selbst bleibt erhalten.</span></div>`;
-      h = `<div class="chips">${['Stil', 'Größe', 'Extras'].map((l, i) => chip(l, subTab === i, 'stab', `data-i="${i}"`)).join('')}${chip('Untertitelliste', false, 'slist')}${chip('★ Vorlage laden/speichern', false, 'spreset')}${infoBtn('Untertitel-Stil', 'Stil: Klassisch, Karaoke (aktuelles Wort farbig) oder Pop-up.\nGröße und Farben gelten für alle Untertitel auf einmal. Die Position änderst du direkt in der Vorschau durch Ziehen.\nVorlage: speichert deinen Stil mit Namen und kann ihn als Standard für neue Projekte setzen.\nUntertitelliste: Texte einzeln korrigieren.')}</div>` + body;
+      wrap('Untertitel', false, `<div class="chips">${['Stil', 'Größe', 'Extras'].map((l, i) => chip(l, subTab === i, 'stab', `data-i="${i}"`)).join('')}${chip('Untertitelliste', false, 'slist')}${chip('★ Vorlage laden/speichern', false, 'spreset')}</div>` + body,
+        'Stil: Klassisch, Karaoke (aktuelles Wort farbig) oder Pop-up.\nGröße und Farben gelten für alle Untertitel auf einmal. Die Position änderst du direkt in der Vorschau durch Ziehen.\nVorlage: speichert deinen Stil mit Namen und kann ihn als Standard für neue Projekte setzen.\nUntertitelliste: Texte einzeln korrigieren.');
       bind = () => {
+        if (!pOpen) return;
         el.querySelectorAll('[data-act=stab]').forEach(b => b.onclick = () => { subTab = +b.dataset.i; renderPanel(el, hooks); });
         el.querySelectorAll('[data-act=skind]').forEach(b => b.onclick = () => change(pp => { pp.subStyle.kind = b.dataset.k; }));
         const pu = el.querySelector('[data-act=punct]'); if (pu) pu.onclick = () => change(pp => { pp.subStyle.hidePunct = !pp.subStyle.hidePunct; });
         el.querySelector('[data-act=slist]').onclick = () => hooks.subList();
         el.querySelector('[data-act=spreset]').onclick = () => presetDialog();
         bindDots(el, c => { S.project.subStyle[c.key] = c.v; });
-        bindSize(el, (k, v) => { S.project.subStyle[k] = v; });
+        bindSize(el, (kk, v) => { S.project.subStyle[kk] = v; });
       };
     }
   }
   el.innerHTML = h;
   el.hidden = !h;
-  bind();
+  el.classList.toggle('col', !!h && !pOpen);
+  const inner = bind;
+  el.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => { pTab = b.dataset.ptab; if (!pOpen) { pOpen = true; savePOpen(); } renderPanel(el, hooks); });
+  const pc = el.querySelector('[data-pcol]'); if (pc) pc.onclick = () => { pOpen = !pOpen; savePOpen(); renderPanel(el, hooks); window.dispatchEvent(new Event('resize')); };
+  inner();
 }
 
 function bindDots(el, set) {
@@ -127,29 +206,6 @@ function bindSize(el, set) {
     if (v != null && !isNaN(n)) { const val = clamp(n, lo, hi) / 1000; live(() => set(b.dataset.sizeval, val)); b.textContent = Math.round(val * 1000); const r = el.querySelector(`[data-size="${b.dataset.sizeval}"]`); if (r) r.value = val; }
   });
 }
-let beforeMute = 0;
-function bindVol(el, get, set) {
-  const r = el.querySelector('#vol'), lab = el.querySelector('#volv');
-  if (!r) return;
-  const mb = el.querySelector('#volm');
-  const icon = db => { if (mb) mb.innerHTML = ic(db <= -60 ? 'volumeoff' : 'volume', 20); };
-  if (mb) mb.onclick = () => {
-    const cur = get();
-    let db;
-    if (cur > -60) { beforeMute = cur; db = -60; } else db = beforeMute > -60 ? beforeMute : 0;
-    live(() => set(db)); r.value = clamp(db, -60, 12); lab.textContent = dbLabel(db); icon(db);
-  };
-  r.oninput = () => { const db = Math.round(+r.value * 2) / 2; live(() => set(db)); lab.textContent = dbLabel(db); icon(db); };
-  r.ondblclick = () => { live(() => set(0)); r.value = 0; lab.textContent = dbLabel(0); icon(0); };
-  let lastTap = 0;
-  r.addEventListener('pointerup', () => { const n = Date.now(); if (n - lastTap < 400) r.ondblclick(); lastTap = n; });
-  lab.onclick = async () => {
-    const v = await promptBox('Lautstärke in dB', get() <= -60 ? '-60' : get().toFixed(1), '0 = unverändert, negativ = leiser, positiv = lauter. −60 oder weniger = aus. Den Regler zweimal antippen setzt auf 0 dB zurück.');
-    const n = parseFloat(String(v).replace(',', '.'));
-    if (v != null && !isNaN(n)) { const db = clamp(n, -60, 24); live(() => set(db)); r.value = clamp(db, -60, 12); lab.textContent = dbLabel(db); icon(db); }
-  };
-}
-
 // ---- Vorlagen ----
 export function presetDialog() {
   const build = () => {

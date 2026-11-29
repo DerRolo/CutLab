@@ -25,9 +25,13 @@ data class Clip(
     val fadeOutMs: Long = 0,               // Ausblenden (Bild nach Schwarz + Ton)
     val x: Float = 0.5f, val y: Float = 0.5f,   // Mitte des ganzen Bildes (Anteil der Bildflaeche)
     val sc: Float = 1f,                    // 1 = einpassen
-    val xf: Xf = Xf()
+    val xf: Xf = Xf(),
+    val vFadeIn: Long = -1L,               // Bild-Einblenden getrennt vom Ton; -1 = folgt dem Ton
+    val vFadeOut: Long = -1L
 ) {
     val durMs: Long get() = outMs - inMs
+    val picIn: Long get() = if (vFadeIn >= 0) vFadeIn else fadeInMs
+    val picOut: Long get() = if (vFadeOut >= 0) vFadeOut else fadeOutMs
 }
 
 data class TextItem(
@@ -58,8 +62,11 @@ data class VideoItem(
     val muted: Boolean = false,
     val hasAudio: Boolean = true,
     val gainDb: Float = 0f,
-    val xf: Xf = Xf()
-)
+    val xf: Xf = Xf(),
+    val vFade: Long = -1L             // Bild-Ein-/Ausblenden getrennt vom Ton; -1 = folgt dem Ton
+) {
+    val picFade: Long get() = if (vFade >= 0) vFade else fadeMs
+}
 
 data class AudioItem(
     val id: Long, val uri: String, val name: String, val srcDurMs: Long,

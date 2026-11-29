@@ -42,6 +42,7 @@ import androidx.compose.material3.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -556,13 +557,40 @@ private fun TimeLabel(vm: EditorViewModel) {
 
 private val outlinePalette = listOf(0xFF000000, 0xFFFFFFFF, 0xFF1F2A44, 0x00000000).map { it.toInt() }
 
+private const val BASIS_INFO = "BASIS\nZoom-Faktor (1 = normale Größe), Drehung, Position X/Y. Den Wert rechts antippen und genau eintippen, einen Regler zweimal antippen setzt ihn zurück. Die Drehung rastet bei 0°, 90° und 180° ein. Die Symbole darunter: Einpassen, Füllen, 90° drehen, Zuschneiden, Zurücksetzen. In der Vorschau: ein Finger verschiebt, zwei Finger zoomen und drehen.\n\nEFFEKTE\nLautstärke in dB (Lautsprecher = stumm), Ein- und Ausblenden für Ton und Bild getrennt, Übergang zum nächsten Clip. Gilt für Vorschau und Export."
+
+@Composable
+private fun PanelHeader(title: String, tabs: Boolean, tab: Int, open: Boolean, info: String?, onTab: (Int) -> Unit, onToggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (tabs) listOf("Basis", "Effekte").forEachIndexed { i, l ->
+            FilterChip(selected = tab == i, onClick = { onTab(i) }, label = { Text(l, fontSize = 13.sp) }, modifier = Modifier.padding(end = 6.dp))
+        } else Text(title, color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
+        Spacer(Modifier.weight(1f))
+        if (info != null) InfoButton(title, info)
+        IconButton(onClick = onToggle) { Icon(if (open) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp, if (open) "Einklappen" else "Ausklappen", tint = Color.White) }
+    }
+}
+
 @Composable
 private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPresets: () -> Unit, onList: () -> Unit) {
     var subTab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var open by rememberSaveable { mutableStateOf(true) }
     val sel = vm.selection ?: run { vm.trackSel?.let { TrackPanel(vm, it.first, it.second) }; return }
     val p = vm.project
-    Row(Modifier.fillMaxWidth().background(Color(0xFF20202A)).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Column(Modifier.weight(1f)) {
+    val tabs = sel.kind == Kind.CLIP || sel.kind == Kind.VIDEO
+    val title = when (sel.kind) { Kind.TEXT -> "Text"; Kind.SUB -> "Untertitel"; Kind.IMAGE -> "Bild"; Kind.AUDIO -> "Musik"; else -> "Eigenschaften" }
+    val info = when (sel.kind) {
+        Kind.CLIP, Kind.VIDEO -> BASIS_INFO
+        Kind.TEXT -> "Text: Schrift- und Konturfarbe, Größe. Position und Größe kannst du auch direkt in der Vorschau ziehen."
+        Kind.SUB -> "Stil: Klassisch, Karaoke (aktuelles Wort farbig) oder Pop-up.\nGröße und Farben gelten für alle Untertitel auf einmal. Die Position änderst du direkt in der Vorschau durch Ziehen.\nVorlage: speichert deinen Stil mit Namen und kann ihn als Standard für neue Projekte setzen.\nUntertitelliste: Texte einzeln korrigieren."
+        Kind.IMAGE -> "Bild: Zoom-Faktor, Drehung, Position und Zuschnitt. Den Wert rechts antippen und eintippen, Regler zweimal antippen = zurücksetzen. In der Vorschau: ein Finger verschiebt, zwei Finger zoomen und drehen."
+        Kind.AUDIO -> "Musik: Lautstärke in dB und Ein-/Ausblenden. Den Wert rechts antippen und eintippen, Regler zweimal antippen = 0 dB."
+        else -> null
+    }
+    Column(Modifier.fillMaxWidth().background(Color(0xFF20202A))) {
+        PanelHeader(title, tabs, tab, open, info, onTab = { tab = it; open = true }, onToggle = { open = !open })
+        if (open) Column(Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 4.dp)) {
             when (sel.kind) {
                 Kind.TEXT -> p.texts.find { it.id == sel.id }?.let { t ->
                     TextButton(onClick = onEditText) { Icon(Icons.Default.Edit, null); Spacer(Modifier.width(6.dp)); Text("Text ändern") }
@@ -571,38 +599,23 @@ private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPreset
                     SizeRow("Schriftgröße", t.size, 0.02f..0.2f) { vm.setTextSize(t.id, it) }
                 }
                 Kind.VIDEO -> p.videos.find { it.id == sel.id }?.let { v ->
-                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = v.muted, onClick = { vm.setVideoMuted(v.id, !v.muted) }, label = { Text(if (v.muted) "Ton aus" else "Ton an", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
-                        listOf(0L to "Ohne Fade", 300L to "Fade 0,3 s", 600L to "Fade 0,6 s", 1000L to "Fade 1 s").forEach { (ms, label) ->
-                            FilterChip(selected = v.fadeMs == ms, onClick = { vm.setVideoFade(v.id, ms) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
-                        }
+                    if (tab == 0) BasisRows(vm, Kind.VIDEO, v.id, v.scale, 0.1f..1.5f, 0.5f) { vm.setVideoScale(v.id, it) }
+                    else {
+                        if (v.hasAudio) VolumeRow(if (v.muted) -60f else v.gainDb) { vm.setVideoGain(v.id, it) } else Text("Dieses Video hat keinen Ton.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+                        if (v.hasAudio) FadeRow(Icons.Default.VolumeUp, "Ton ein/aus", v.fadeMs) { vm.setSoundFade(Kind.VIDEO, v.id, it, it) }
+                        FadeRow(Icons.Default.Image, "Bild ein/aus", v.picFade) { vm.setPicFade(Kind.VIDEO, v.id, it, it) }
                     }
-                    if (v.hasAudio) VolumeRow(v.gainDb) { vm.setVideoGain(v.id, it) } else Text("Dieses Video hat keinen Ton.", color = Color.Gray, fontSize = 11.sp)
-                    Text("Größe (oder mit zwei Fingern in der Vorschau)", color = Color.Gray, fontSize = 11.sp)
-                    Slider(v.scale, { vm.setVideoScale(v.id, it) }, valueRange = 0.1f..1.5f)
-                    XformRows(vm, Kind.VIDEO, v.id)
                 }
                 Kind.IMAGE -> p.images.find { it.id == sel.id }?.let { im ->
-                    Text("Größe (oder mit zwei Fingern in der Vorschau)", color = Color.Gray, fontSize = 11.sp)
-                    Slider(im.scale, { vm.setImageScale(im.id, it) }, valueRange = 0.05f..1.5f)
-                    XformRows(vm, Kind.IMAGE, im.id)
+                    BasisRows(vm, Kind.IMAGE, im.id, im.scale, 0.05f..1.5f, 0.4f) { vm.setImageScale(im.id, it) }
                 }
                 Kind.SUB -> {
                     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         listOf("Stil", "Größe", "Extras").forEachIndexed { i, label ->
                             FilterChip(selected = subTab == i, onClick = { subTab = i }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
                         }
-                        FilterChip(
-                            selected = false, onClick = onList,
-                            label = { Text("Untertitelliste", fontSize = 12.sp) },
-                            leadingIcon = null, modifier = Modifier.padding(end = 4.dp)
-                        )
-                        FilterChip(
-                            selected = false, onClick = onPresets,
-                            label = { Text("★ Vorlage laden/speichern", fontSize = 12.sp) },
-                            leadingIcon = null, modifier = Modifier.padding(end = 4.dp)
-                        )
-                        InfoButton("Untertitel-Stil", "Stil: Klassisch, Karaoke (aktuelles Wort farbig) oder Pop-up.\nGröße und Farben gelten für alle Untertitel auf einmal. Die Position änderst du direkt in der Vorschau durch Ziehen.\nVorlage: speichert deinen Stil mit Namen und kann ihn als Standard für neue Projekte setzen.\nUntertitelliste: Texte einzeln korrigieren.")
+                        FilterChip(selected = false, onClick = onList, label = { Text("Untertitelliste", fontSize = 12.sp) }, leadingIcon = null, modifier = Modifier.padding(end = 4.dp))
+                        FilterChip(selected = false, onClick = onPresets, label = { Text("★ Vorlage laden/speichern", fontSize = 12.sp) }, leadingIcon = null, modifier = Modifier.padding(end = 4.dp))
                     }
                     when (subTab) {
                         0 -> Column {
@@ -626,71 +639,156 @@ private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPreset
                     }
                 }
                 Kind.CLIP -> p.clips.find { it.id == sel.id }?.let { c ->
-                    XformRows(vm, Kind.CLIP, c.id, c.sc)
-                    if (c.hasAudio) VolumeRow(c.gainDb) { vm.setClipGain(c.id, it) } else Text("Dieser Clip hat keinen Ton.", color = Color.Gray, fontSize = 11.sp)
-                    FadeRows(c.fadeInMs, c.fadeOutMs) { fi, fo -> vm.setFade(Kind.CLIP, c.id, fi, fo) }
-                    TransitionRow(vm, c)
+                    if (tab == 0) BasisRows(vm, Kind.CLIP, c.id, c.sc, 0.1f..4f, 1f) { vm.setClipSc(c.id, it) }
+                    else {
+                        if (c.hasAudio) VolumeRow(c.gainDb) { vm.setClipGain(c.id, it) } else Text("Dieser Clip hat keinen Ton.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+                        if (c.hasAudio) {
+                            FadeRow(Icons.Default.VolumeUp, "Ton ein", c.fadeInMs) { vm.setSoundFade(Kind.CLIP, c.id, it, c.fadeOutMs) }
+                            FadeRow(Icons.Default.VolumeUp, "Ton aus", c.fadeOutMs) { vm.setSoundFade(Kind.CLIP, c.id, c.fadeInMs, it) }
+                        }
+                        FadeRow(Icons.Default.Image, "Bild ein", c.picIn) { vm.setPicFade(Kind.CLIP, c.id, it, c.picOut) }
+                        FadeRow(Icons.Default.Image, "Bild aus", c.picOut) { vm.setPicFade(Kind.CLIP, c.id, c.picIn, it) }
+                        TransitionRow(vm, c)
+                    }
                 }
                 Kind.AUDIO -> p.audios.find { it.id == sel.id }?.let { a ->
                     Text(a.name, color = Color.Gray, fontSize = 11.sp, maxLines = 1)
                     VolumeRow(a.gainDb) { vm.setAudioGain(a.id, it) }
-                    FadeRows(a.fadeInMs, a.fadeOutMs) { fi, fo -> vm.setFade(Kind.AUDIO, a.id, fi, fo) }
+                    FadeRow(Icons.Default.VolumeUp, "Ton ein", a.fadeInMs) { vm.setFade(Kind.AUDIO, a.id, it, a.fadeOutMs) }
+                    FadeRow(Icons.Default.VolumeUp, "Ton aus", a.fadeOutMs) { vm.setFade(Kind.AUDIO, a.id, a.fadeInMs, it) }
                 }
             }
         }
     }
 }
 
+private fun snap90(v: Float, z: Float = 5f): Float { val q = Math.round(v / 90f) * 90f; return if (kotlin.math.abs(v - q) < z) q else v }
+
+/** Einheitliche Zeile: Symbol | Regler | Wert. Wert antippen = eintippen, Regler zweimal antippen = Standardwert. */
 @Composable
-private fun LabeledSlider(label: String, v: Float, range: ClosedFloatingPointRange<Float>, text: String, onChange: (Float) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(78.dp))
-        Slider(v, onChange, modifier = Modifier.weight(1f), valueRange = range)
-        Text(text, color = Color.White, fontSize = 11.sp, modifier = Modifier.width(46.dp), textAlign = TextAlign.End)
+private fun NumRow(
+    icon: ImageVector?, iconText: String? = null, desc: String, value: Float, range: ClosedFloatingPointRange<Float>, def: Float,
+    show: (Float) -> String, edit: (Float) -> String, minV: Float = range.start, maxV: Float = range.endInclusive,
+    snap: (Float) -> Float = { it }, onIcon: (() -> Unit)? = null, hint: String = "", onChange: (Float) -> Unit
+) {
+    var dialog by remember { mutableStateOf(false) }
+    val change by rememberUpdatedState(onChange)
+    var lastTap by remember { mutableLongStateOf(0L) }
+    val scope = rememberCoroutineScope()
+    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).then(if (onIcon != null) Modifier.clickable { onIcon() } else Modifier), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, desc, tint = Color.White, modifier = Modifier.size(20.dp)) else Text(iconText ?: "", color = Color.White, fontSize = 14.sp)
+        }
+        Slider(
+            value.coerceIn(range.start, range.endInclusive), { change(snap(it)) }, valueRange = range,
+            modifier = Modifier.weight(1f).height(44.dp).padding(horizontal = 6.dp).pointerInput(Unit) {
+                // Zweimal kurz antippen = Standardwert (der Regler selbst wird dabei nicht blockiert)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val t0 = System.currentTimeMillis()
+                    var moved = false
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (kotlin.math.abs(ch.position.x - down.position.x) > viewConfiguration.touchSlop * 4) moved = true
+                        if (!ch.pressed) break
+                    }
+                    val now = System.currentTimeMillis()
+                    if (!moved && now - t0 < 400L) {
+                        if (now - lastTap < 700L) {
+                            lastTap = 0L
+                            scope.launch { delay(200); change(def) }
+                        } else lastTap = now
+                    }
+                }
+            }
+        )
+        Text(
+            show(value), color = Color(0xFF69F0AE), fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center,
+            modifier = Modifier.width(76.dp).clickable { dialog = true }.padding(vertical = 10.dp)       // feste Breite: aendert sich nicht mit den Ziffern
+        )
+    }
+    if (dialog) {
+        var txt by remember { mutableStateOf(edit(value)) }
+        AlertDialog(
+            onDismissRequest = { dialog = false },
+            title = { Text(desc) },
+            text = {
+                Column {
+                    OutlinedTextField(txt, { txt = it }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    if (hint.isNotEmpty()) Text(hint, color = Color.Gray, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    txt.replace(',', '.').trim().toFloatOrNull()?.let { onChange(it.coerceIn(minV, maxV)) }
+                    dialog = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { dialog = false }) { Text("Abbrechen") } }
+        )
     }
 }
 
-/** Drehen, Zuschneiden, Einpassen/Füllen für Hauptclip, Overlay-Video und Bild. Gestik in der Vorschau: ziehen, zwei Finger zoomen und drehen. */
+/** Kleiner Symbol-Knopf (statt Text-Chip). */
 @Composable
-private fun XformRows(vm: EditorViewModel, k: Kind, id: Long, clipSc: Float = 1f) {
+private fun IconChip(icon: ImageVector, desc: String, selected: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier.padding(end = 8.dp).size(48.dp, 36.dp).clip(shape)
+            .background(if (selected) Color(0xFF2F4F49) else Color.Transparent)
+            .border(1.dp, if (selected) Color(0xFF4DD0B8) else Color(0xFF555566), shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, desc, tint = Color.White, modifier = Modifier.size(20.dp)) }
+}
+
+/** Basis: Zoom, Drehung, Position X/Y, Symbolleiste (Einpassen, Füllen, 90°, Zuschneiden, Zurücksetzen) und Zuschnitt-Regler. */
+@Composable
+private fun BasisRows(vm: EditorViewModel, k: Kind, id: Long, size: Float, sizeRange: ClosedFloatingPointRange<Float>, sizeDef: Float, onSize: (Float) -> Unit) {
     val xf = vm.xfOf(k, id) ?: return
+    val (px, py) = vm.posPx(k, id)
+    val W = vm.project.aspect.w.toFloat(); val H = vm.project.aspect.h.toFloat()
     var crop by remember(id) { mutableStateOf(xf.hasCrop) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+    val loc = java.util.Locale.US
+    NumRow(Icons.Default.ZoomIn, null, "Zoom-Faktor (1 = normal)", size, sizeRange, sizeDef, { "%.2f×".format(it) }, { String.format(loc, "%.2f", it) }, minV = 0.05f, maxV = 8f,
+        snap = { if (k == Kind.CLIP && kotlin.math.abs(it - 1f) < 0.03f) 1f else it }, onChange = onSize)
+    NumRow(Icons.Default.RotateRight, null, "Drehung in Grad", xf.rot, -180f..180f, 0f, { "%.0f°".format(it) }, { String.format(loc, "%.1f", it) }, minV = -360f, maxV = 360f,
+        snap = { snap90(it) }) { v -> vm.setXf(k, id) { it.copy(rot = v) } }
+    NumRow(Icons.Default.SwapHoriz, null, "Position X in Pixel", px, -W..W, 0f, { "%.0f px".format(it) }, { String.format(loc, "%.0f", it) }, minV = -4 * W, maxV = 4 * W,
+        snap = { if (kotlin.math.abs(it) < 8f) 0f else it }) { vm.setPosPx(k, id, it, null) }
+    NumRow(Icons.Default.SwapVert, null, "Position Y in Pixel", py, -H..H, 0f, { "%.0f px".format(it) }, { String.format(loc, "%.0f", it) }, minV = -4 * H, maxV = 4 * H,
+        snap = { if (kotlin.math.abs(it) < 8f) 0f else it }) { vm.setPosPx(k, id, null, it) }
+    Row(Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState())) {
         if (k == Kind.CLIP) {
-            FilterChip(selected = false, onClick = { vm.fitClip(id, 0) }, label = { Text("Einpassen", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
-            FilterChip(selected = false, onClick = { vm.fitClip(id, 1) }, label = { Text("Füllen", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+            IconChip(Icons.Default.FitScreen, "Einpassen (ganzes Bild sichtbar)") { vm.fitClip(id, 0) }
+            IconChip(Icons.Default.Fullscreen, "Füllen (Fläche ausfüllen)") { vm.fitClip(id, 1) }
         }
-        FilterChip(selected = false, onClick = { vm.setXf(k, id) { val r = it.rot + 90f; it.copy(rot = if (r > 180f) r - 360f else r) } }, label = { Text("Drehen 90°", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
-        FilterChip(selected = crop || xf.hasCrop, onClick = { crop = !crop }, label = { Text("Zuschneiden", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
-        FilterChip(selected = false, onClick = { vm.resetXf(k, id) }, label = { Text("Zurücksetzen", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
-        InfoButton("Bild bearbeiten", "In der Vorschau: mit einem Finger verschieben, mit zwei Fingern zoomen und drehen (rastet bei 0°, 45°, 90° ein).\nEinpassen: ganzes Bild sichtbar. Füllen: das Bild deckt die ganze Fläche.\nZuschneiden: schneidet die Kanten ab, der Rest bleibt an seinem Platz. Im Export ist alles genauso wie in der Vorschau.")
+        IconChip(Icons.Default.RotateRight, "90° drehen") { vm.setXf(k, id) { val r = it.rot + 90f; it.copy(rot = if (r > 180f) r - 360f else r) } }
+        IconChip(Icons.Default.Crop, "Zuschneiden", selected = crop || xf.hasCrop) { crop = !crop }
+        IconChip(Icons.Default.RestartAlt, "Zurücksetzen") { vm.resetXf(k, id) }
     }
-    if (k == Kind.CLIP) LabeledSlider("Größe", clipSc, 0.1f..4f, "%.0f%%".format(clipSc * 100)) { vm.setClipSc(id, it) }
-    LabeledSlider("Drehung", xf.rot, -180f..180f, "%.0f°".format(xf.rot)) { v -> vm.setXf(k, id) { it.copy(rot = v) } }
     if (crop) {
-        LabeledSlider("Links", xf.cl, 0f..0.9f, "%.0f%%".format(xf.cl * 100)) { v -> vm.setXf(k, id) { it.copy(cl = v.coerceAtMost(0.9f - it.cr)) } }
-        LabeledSlider("Rechts", xf.cr, 0f..0.9f, "%.0f%%".format(xf.cr * 100)) { v -> vm.setXf(k, id) { it.copy(cr = v.coerceAtMost(0.9f - it.cl)) } }
-        LabeledSlider("Oben", xf.ct, 0f..0.9f, "%.0f%%".format(xf.ct * 100)) { v -> vm.setXf(k, id) { it.copy(ct = v.coerceAtMost(0.9f - it.cb)) } }
-        LabeledSlider("Unten", xf.cb, 0f..0.9f, "%.0f%%".format(xf.cb * 100)) { v -> vm.setXf(k, id) { it.copy(cb = v.coerceAtMost(0.9f - it.ct)) } }
+        val pct: (Float) -> String = { "%.0f%%".format(it * 100) }
+        val ed: (Float) -> String = { String.format(loc, "%.1f", it * 100) }
+        // Eingabe in Prozent, gespeichert als Anteil
+        NumRow(null, "◀", "Zuschnitt links in %", xf.cl, 0f..0.9f, 0f, pct, ed, minV = 0f, maxV = 0.9f) { v -> vm.setXf(k, id) { it.copy(cl = v.coerceAtMost(0.9f - it.cr)) } }
+        NumRow(null, "▶", "Zuschnitt rechts in %", xf.cr, 0f..0.9f, 0f, pct, ed, minV = 0f, maxV = 0.9f) { v -> vm.setXf(k, id) { it.copy(cr = v.coerceAtMost(0.9f - it.cl)) } }
+        NumRow(null, "▲", "Zuschnitt oben in %", xf.ct, 0f..0.9f, 0f, pct, ed, minV = 0f, maxV = 0.9f) { v -> vm.setXf(k, id) { it.copy(ct = v.coerceAtMost(0.9f - it.cb)) } }
+        NumRow(null, "▼", "Zuschnitt unten in %", xf.cb, 0f..0.9f, 0f, pct, ed, minV = 0f, maxV = 0.9f) { v -> vm.setXf(k, id) { it.copy(cb = v.coerceAtMost(0.9f - it.ct)) } }
     }
 }
 
 private val FADE_STEPS = listOf(0L to "Aus", 500L to "0,5 s", 1000L to "1 s", 2000L to "2 s")
 
-/** Einblenden / Ausblenden fuer Bild und Ton eines Elements. */
+/** Eine Ein- oder Ausblend-Zeile: Symbol (Ton oder Bild), Name, Stufen. */
 @Composable
-private fun FadeRows(fin: Long, fout: Long, onChange: (Long, Long) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        Text("Einblenden", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(78.dp))
-        FADE_STEPS.forEach { (ms, label) ->
-            FilterChip(selected = fin == ms, onClick = { onChange(ms, fout) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
-        }
-        InfoButton("Ein-/Ausblenden", "Einblenden: Das Element startet leise (und bei Video aus Schwarz) und wird dann normal. Ausblenden: am Ende wird es leiser bzw. schwarz. In der Zeitleiste siehst du die Blende als dunkles Dreieck. Gilt für Vorschau und Export.")
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        Text("Ausblenden", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(78.dp))
-        FADE_STEPS.forEach { (ms, label) ->
-            FilterChip(selected = fout == ms, onClick = { onChange(fin, ms) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+private fun FadeRow(icon: ImageVector, label: String, cur: Long, onPick: (Long) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(20.dp)) }
+        Text(label, color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(66.dp))
+        FADE_STEPS.forEach { (ms, l) ->
+            FilterChip(selected = cur == ms, onClick = { onPick(ms) }, label = { Text(l, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
         }
     }
 }
@@ -700,13 +798,13 @@ private fun FadeRows(fin: Long, fout: Long, onChange: (Long, Long) -> Unit) {
 private fun TransitionRow(vm: EditorViewModel, c: Clip) {
     val cs = vm.project.clips.sortedBy { it.startMs }
     val next = cs.getOrNull(cs.indexOfFirst { it.id == c.id } + 1) ?: return
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        Text("Übergang", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(78.dp))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Layers, "Übergang", tint = Color.White, modifier = Modifier.size(20.dp)) }
+        Text("Übergang", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(66.dp))
         listOf(0L to "Hart", 400L to "Kurz", 800L to "Mittel", 1500L to "Lang").forEach { (ms, label) ->
             val on = c.fadeOutMs == ms && next.fadeInMs == ms
             FilterChip(selected = on, onClick = { vm.setTransition(c.id, ms) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
         }
-        InfoButton("Übergang", "Blendet diesen Clip am Ende nach Schwarz aus und den nächsten Clip daraus wieder ein (Abblende). \"Hart\" = direkter Schnitt. Eine echte Überblendung beider Bilder ineinander kommt später.")
     }
 }
 
@@ -854,68 +952,16 @@ private var beforeMute = 0f
 
 @Composable
 private fun VolumeRow(db: Float, onChange: (Float) -> Unit) {
-    var dialog by remember { mutableStateOf(false) }
-    val change by rememberUpdatedState(onChange)
-    var lastTap by remember { mutableLongStateOf(0L) }
-    val scope = rememberCoroutineScope()
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clickable {
-            // Lautsprecher: stumm schalten; noch mal tippen = alte Lautstaerke zurueck
-            if (db > -60f) { beforeMute = db; change(-60f) } else change(if (beforeMute > -60f) beforeMute else 0f)
-        }, contentAlignment = Alignment.Center) {
-            Icon(if (db <= -60f) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "Stumm schalten", tint = Color.White, modifier = Modifier.size(20.dp))
-        }
-        Slider(
-            db, { onChange((it * 2f).roundToInt() / 2f) }, valueRange = -60f..12f,
-            modifier = Modifier.weight(1f).height(56.dp).padding(horizontal = 6.dp).pointerInput(Unit) {
-                // Zweimal kurz antippen = zurueck auf 0 dB (der Regler selbst wird dabei nicht blockiert)
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val t0 = System.currentTimeMillis()
-                    var moved = false
-                    while (true) {
-                        val ev = awaitPointerEvent(PointerEventPass.Initial)
-                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (kotlin.math.abs(ch.position.x - down.position.x) > viewConfiguration.touchSlop * 4) moved = true
-                        if (!ch.pressed) break
-                    }
-                    val now = System.currentTimeMillis()
-                    if (!moved && now - t0 < 400L) {
-                        if (now - lastTap < 700L) {
-                            lastTap = 0L
-                            // kurz warten: der Regler setzt bei einem Tipp selbst noch seinen Wert - danach erst auf 0 dB stellen
-                            scope.launch { delay(200); change(0f) }
-                        } else lastTap = now
-                    }
-                }
-            }
-        )
-        InfoButton("Lautstärke", "0 dB = Originallautstärke. Negativ = leiser, positiv = lauter (bis +12 dB). −60 dB = aus.\nDen Wert rechts antippen und genau eintippen, oder den Regler zweimal antippen für 0 dB.")
-        Text(
-            dbLabel(db), color = Color(0xFF69F0AE), fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center,
-            modifier = Modifier.width(78.dp).clickable { dialog = true }.padding(vertical = 10.dp)     // feste Breite: aendert sich nicht mit den Ziffern
-        )
-    }
-    if (dialog) {
-        var txt by remember { mutableStateOf(if (db <= -60f) "-60" else String.format(java.util.Locale.US, "%.1f", db)) }
-        AlertDialog(
-            onDismissRequest = { dialog = false },
-            title = { Text("Lautstärke in dB") },
-            text = {
-                Column {
-                    OutlinedTextField(txt, { txt = it }, singleLine = true, placeholder = { Text("z. B. -6 oder +3") })
-                    Text("0 = unverändert, negativ = leiser, positiv = lauter. -60 oder weniger = aus. Den Regler zweimal antippen setzt auf 0 dB zurück.", color = Color.Gray, fontSize = 11.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    txt.replace(',', '.').trim().toFloatOrNull()?.let { onChange(it.coerceIn(-60f, 24f)) }
-                    dialog = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { dialog = false }) { Text("Abbrechen") } }
-        )
-    }
+    NumRow(
+        if (db <= -60f) Icons.Default.VolumeOff else Icons.Default.VolumeUp, null, "Lautstärke in dB", db, -60f..12f, 0f,
+        { dbLabel(it) }, { if (it <= -60f) "-60" else String.format(java.util.Locale.US, "%.1f", it) }, minV = -60f, maxV = 24f,
+        snap = { (it * 2f).roundToInt() / 2f },
+        onIcon = {     // Lautsprecher: stumm schalten; noch mal tippen = alte Lautstaerke zurueck
+            if (db > -60f) { beforeMute = db; onChange(-60f) } else onChange(if (beforeMute > -60f) beforeMute else 0f)
+        },
+        hint = "0 = unverändert, negativ = leiser, positiv = lauter. -60 oder weniger = aus. Den Regler zweimal antippen setzt auf 0 dB zurück.",
+        onChange = onChange
+    )
 }
 
 /** Schriftgroesse: Schieberegler plus Zahl rechts, die sich antippen und fest eintippen laesst. */

@@ -21,8 +21,8 @@ class OverlayPainter(
     /** Wie schwarz das Hauptvideo gerade ist (Ein-/Ausblenden), 0 = normal. */
     fun mainFade(p: Project, t: Long): Float {
         val c = p.clips.firstOrNull { active(t, it.startMs, it.durMs) } ?: return 0f
-        if (c.fadeInMs <= 0 && c.fadeOutMs <= 0) return 0f
-        return 1f - fadeFactor(t - c.startMs, c.durMs, c.fadeInMs, c.fadeOutMs)
+        if (c.picIn <= 0 && c.picOut <= 0) return 0f
+        return 1f - fadeFactor(t - c.startMs, c.durMs, c.picIn, c.picOut)
     }
 
     /** Rahmen der zuletzt gezeichneten Elemente (fuer Auswahlrahmen in der Vorschau). */
@@ -93,7 +93,7 @@ class OverlayPainter(
         for (x in p.images) if (active(t, x.startMs, x.durMs)) sb.append('i').append(x.id).append(x.xf.rot.toInt())
         for (v in p.videos) if (active(t, v.startMs, v.durMs)) {
             sb.append('v').append(v.id).append(':').append((t - v.startMs) * 24 / 1000)
-            if (v.fadeMs > 0) sb.append(':').append((videoAlpha(v, t) * 20).toInt())
+            if (v.picFade > 0) sb.append(':').append((videoAlpha(v, t) * 20).toInt())
         }
         val s = p.subs.firstOrNull { t >= it.startMs && t < it.endMs }
         if (s != null) {
@@ -115,8 +115,8 @@ class OverlayPainter(
     }
 
     fun videoAlpha(v: VideoItem, t: Long): Float {
-        if (v.fadeMs <= 0) return 1f
-        val f = v.fadeMs.toFloat()
+        if (v.picFade <= 0) return 1f
+        val f = v.picFade.toFloat()
         return minOf(1f, (t - v.startMs) / f, (v.startMs + v.durMs - t) / f).coerceIn(0f, 1f)
     }
 

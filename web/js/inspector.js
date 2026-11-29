@@ -1,6 +1,7 @@
 // Eigenschaften-Fenster (wie bei DaVinci): Zoom, Position X/Y, Drehung, Zuschnitt des ausgewaehlten Elements zum Ablesen und Eintippen
 import { S, live, selectedItem } from './state.js';
 import { isXform, clamp } from './model.js';
+import { ic } from './ui.js';
 
 export function initInspector(host, btn, engine, onChange, onFitView) {
   let open = false, key = '';
@@ -12,9 +13,9 @@ export function initInspector(host, btn, engine, onChange, onFitView) {
   function rowsFor(kind) {
     const tgt = it => (kind === 'sub' ? S.project.subStyle : it);
     const rows = [];
-    if (kind === 'clip') rows.push({ id: 'zoom', l: 'Zoom', u: '%', get: it => (it.sc ?? 1) * 100, set: (it, v) => { it.sc = clamp(v / 100, 0.05, 8); }, d: 1 });
-    else if (kind === 'video') rows.push({ id: 'zoom', l: 'Größe', u: '%', get: it => it.scale * 100, set: (it, v) => { it.scale = clamp(v / 100, 0.05, 4); }, d: 1 });
-    else if (kind === 'image') rows.push({ id: 'zoom', l: 'Größe', u: '%', get: it => it.scale * 100, set: (it, v) => { it.scale = clamp(v / 100, 0.05, 1.5); }, d: 1 });
+    if (kind === 'clip') rows.push({ id: 'zoom', l: 'Zoom', u: '×', get: it => it.sc ?? 1, set: (it, v) => { it.sc = clamp(v, 0.05, 8); }, d: 2 });
+    else if (kind === 'video') rows.push({ id: 'zoom', l: 'Größe', u: '×', get: it => it.scale, set: (it, v) => { it.scale = clamp(v, 0.05, 4); }, d: 2 });
+    else if (kind === 'image') rows.push({ id: 'zoom', l: 'Größe', u: '×', get: it => it.scale, set: (it, v) => { it.scale = clamp(v, 0.05, 1.5); }, d: 2 });
     else if (kind === 'text') rows.push({ id: 'zoom', l: 'Größe', u: '%', get: it => it.size * 100, set: (it, v) => { it.size = clamp(v / 100, 0.02, 0.2); }, d: 1 });
     else if (kind === 'sub') rows.push({ id: 'zoom', l: 'Größe', u: '%', get: () => S.project.subStyle.size * 100, set: (it, v) => { S.project.subStyle.size = clamp(v / 100, 0.025, 0.15); }, d: 1 });
     rows.push({ id: 'x', l: 'Pos. X', u: 'px', get: it => ((tgt(it).x ?? 0.5) - 0.5) * W(), set: (it, v) => { tgt(it).x = v / W() + 0.5; }, d: 0 });
@@ -27,21 +28,22 @@ export function initInspector(host, btn, engine, onChange, onFitView) {
     return rows;
   }
 
+  const ICON = { zoom: 'zoomin', x: 'swaph', y: 'swapv', rot: 'rotate' };
   let rows = [];
   function build() {
     const sel = S.sel, it = sel && selectedItem();
     key = sel ? sel.kind + ':' + sel.id : '';
-    if (!it) { host.innerHTML = '<h4>Eigenschaften</h4><div class="none">Wähle ein Element aus (in der Zeitleiste oder durch Antippen in der Vorschau).</div><button class="rs" data-view>Ansicht einpassen</button>'; rows = []; return; }
+    if (!it) { host.innerHTML = '<h4>Eigenschaften</h4><div class="none">Wähle ein Element aus (in der Zeitleiste oder durch Antippen in der Vorschau).</div><button class="rs ico" data-view title="Ansicht einpassen">' + ic('fit', 18) + '</button>'; rows = []; return; }
     rows = rowsFor(sel.kind);
     const names = { clip: 'Video', video: 'Overlay-Video', image: 'Bild', text: 'Text', sub: 'Untertitel' };
     let h = `<h4>${names[sel.kind] || 'Element'}</h4>`;
     for (const r of rows) {
       const cr = /^c[ltrb]$/.test(r.id);
       if (r.sec) h += `<div class="sec crop">${r.sec}</div>`;
-      h += `<label class="ir${cr ? ' crop' : ''}"><span>${r.l.replace('Zuschnitt ', '')}</span><input type="number" inputmode="decimal" step="${r.d ? 0.1 : 1}" data-r="${r.id}"><i>${r.u}</i></label>`;
+      h += `<label class="ir${cr ? ' crop' : ''}"><span class="il" title="${r.l}">${ICON[r.id] ? ic(ICON[r.id], 16) : ''}${cr ? ({ cl: '⇤ ', cr: '⇥ ', ct: '⤒ ', cb: '⤓ ' }[r.id]) + r.l.replace('Zuschnitt ', '') : ''}</span><input type="number" inputmode="decimal" step="${r.d === 2 ? 0.01 : r.d ? 0.1 : 1}" data-r="${r.id}"><i>${r.u}</i></label>`;
     }
-    if (isXform(sel.kind)) h += '<button class="rs" data-reset>Zurücksetzen</button>';
-    h += '<button class="rs" data-view>Ansicht einpassen</button>';
+    if (isXform(sel.kind)) h += `<button class="rs ico" data-reset title="Zurücksetzen">${ic('reset', 18)}</button>`;
+    h += `<button class="rs ico" data-view title="Ansicht einpassen">${ic('fit', 18)}</button>`;
     host.innerHTML = h;
   }
 

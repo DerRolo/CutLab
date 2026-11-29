@@ -16,6 +16,16 @@ export function fadeFactor(it, t) {
   if (fo > 0) f = Math.min(f, (it.startMs + it.durMs - t) / fo);
   return Math.max(0, Math.min(1, f));
 }
+// Bild-Ein-/Ausblenden getrennt vom Ton: vIn/vOut; fehlen sie (alte Projekte), folgt das Bild dem Ton
+export const picInOf = it => (it.vIn != null ? it.vIn : fadeInOf(it));
+export const picOutOf = it => (it.vOut != null ? it.vOut : fadeOutOf(it));
+export function picFactor(it, t) {
+  const fi = picInOf(it), fo = picOutOf(it);
+  let f = 1;
+  if (fi > 0) f = Math.min(f, (t - it.startMs) / fi);
+  if (fo > 0) f = Math.min(f, (it.startMs + it.durMs - t) / fo);
+  return Math.max(0, Math.min(1, f));
+}
 export function setFadeOn(it, side, ms) {
   if (it.fadeMs != null) it.fadeMs = ms; else if (side === 'l') it.fadeInMs = ms; else it.fadeOutMs = ms;
 }

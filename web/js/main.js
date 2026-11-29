@@ -3,7 +3,7 @@ import { ASPECTS, fmtTime, clamp, find, evenWords, kindOfFile, xinv, xform, xbou
 import { Engine } from './engine.js';
 import { initInspector } from './inspector.js';
 import { initTimeline } from './timeline.js';
-import { renderPanel, openProjects, openSubList, HELP } from './panels.js';
+import { renderPanel, syncPanel, openProjects, openSubList, HELP } from './panels.js';
 import { ic, infoBtn, modal, alertBox, promptBox, infoDialog, vibrate, esc } from './ui.js';
 import { MODELS, LANGS, generate, isIOS, defaultLang, hasWebGPU } from './subs.js';
 import { exportVideo, saveFile } from './exporter.js';
@@ -127,7 +127,7 @@ PV.addEventListener('pointerdown', e => {
   PV.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) {
-    gest = { x0: e.clientX, y0: e.clientY, moved: false, started: false, hit: null, justSel: false, pan: false, two: 'view' };
+    gest = { x0: e.clientX, y0: e.clientY, moved: false, started: false, hit: null, justSel: false, pan: false, two: 'view' }; rawRot = null; lastSnapRot = null;
     const c0 = toCanvas(e.clientX, e.clientY);
     if (S.sel && isXform(S.sel.kind)) {
       const hn = engine.hitHandle(S.sel, c0.x, c0.y, engine.canvas.width);
@@ -153,7 +153,7 @@ PV.addEventListener('pointerdown', e => {
   } else if (gest) {
     gest.moved = true;
     const [a, b] = [...ptrs.values()], mid = toCanvas((a.x + b.x) / 2, (a.y + b.y) / 2), h = engine.hit(mid.x, mid.y, S.project);
-    gest.two = (overlayKind() && h && S.sel && h.id === S.sel.id) ? 'item' : 'view';      // zwei Finger auf dem ausgewaehlten Element = Element, sonst Ansicht
+    rawRot = null; gest.two = (overlayKind() && h && S.sel && h.id === S.sel.id) ? 'item' : 'view';      // zwei Finger auf dem ausgewaehlten Element = Element, sonst Ansicht
   }
 });
 function pinchState() {
@@ -237,14 +237,22 @@ function scaleSelected(z) {
   raw = null;
 }
 const normDeg = a => ((a + 180) % 360 + 360) % 360 - 180;
-function rotateSelected(deg) { const it = selectedItem(); if (!it) return; live(() => { it.rot = Math.round(normDeg((it.rot || 0) + deg) * 10) / 10; }); }
+// Drehung mit Huerde: nahe 0/90/180 rastet ein (kurzes Vibrieren); zum Loesen muss man erst ueber die Huerde drehen
+const snapAng = (a, z = 6) => { const q = Math.round(a / 90) * 90; return Math.abs(a - q) < z ? q : a; };
+let rawRot = null, lastSnapRot = null;
+function rotateSelected(deg) {
+  const it = selectedItem(); if (!it) return;
+  if (rawRot == null) rawRot = it.rot || 0;
+  rawRot += deg;
+  live(() => { const a = snapAng(normDeg(rawRot)); if (a % 90 === 0 && a !== lastSnapRot) vibrate(12); lastSnapRot = a % 90 === 0 ? a : null; it.rot = Math.round(a * 10) / 10; });
+}
 // Griff in der Vorschau ziehen: Ecke = Groesse, Kante = Zuschneiden, oben = Drehen
 function dragHandle(hn, p) {
   const it = selectedItem(), kind = S.sel.kind, g = gest.g0; if (!it || !g) return;
   live(() => {
     if (hn === 'rot') {
       let a = normDeg(Math.atan2(p.y - g.cy, p.x - g.cx) * 180 / Math.PI + 90);
-      for (const q of [0, 90, 180, -90, -180]) if (Math.abs(a - q) < 4) a = q;
+      const sn = snapAng(a); if (sn % 90 === 0 && sn !== lastSnapRot) vibrate(12); lastSnapRot = sn % 90 === 0 ? sn : null; a = sn;
       it.rot = Math.round(a * 10) / 10;
     } else if (hn.length === 2) {
       const d0 = Math.hypot(gest.p0.x - g.cx, gest.p0.y - g.cy) || 1, k = Math.hypot(p.x - g.cx, p.y - g.cy) / d0;
@@ -340,7 +348,7 @@ function frame(now) {
     engine.render(S.pos, S.project, S.sel, !S.exporting);
     if (!S.exporting) drawGuides();
   }
-  if (now - lastInsp > 120) { lastInsp = now; insp.refresh(); }
+  if (now - lastInsp > 120) { lastInsp = now; insp.refresh(); syncPanel($('#panel')); }
   const lbl = `${fmtTime(S.pos)} / ${fmtTime(total())}`;
   if (lbl !== lastLabel) { $('#timeLbl').textContent = lbl; lastLabel = lbl; }
   requestAnimationFrame(frame);

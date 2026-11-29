@@ -1,5 +1,5 @@
 // Vorschau-Engine: spielt Videos/Ton synchron zur Zeitleiste und zeichnet alles auf eine Canvas.
-import { dbToLin, kindOfFile, fadeFactor, xform, xpt, xinv, xbounds, isXform } from './model.js';
+import { dbToLin, kindOfFile, fadeFactor, picFactor, xform, xpt, xinv, xbounds, isXform } from './model.js';
 import { Painter } from './painter.js';
 
 export class Engine {
@@ -168,7 +168,7 @@ export class Engine {
   }
   pauseAll() { this.els.forEach(e => { if (!e.el.paused) e.el.pause(); }); }
 
-  videoAlpha(v, t) { return fadeFactor(v, t); }
+  videoAlpha(v, t) { return picFactor(v, t); }
 
   // ---- Zeichnen ----
   setChrome(cv) { this.chrome = cv; this.cx2 = cv.getContext('2d'); }
@@ -190,7 +190,7 @@ export class Engine {
       const e = this.els.get(clip.id);
       if (e && e.el.readyState >= 2) {
         this.drawVideoLike(c, 'clip', clip, e.el, w, h, 1);
-        const f = fadeFactor(clip, pos);
+        const f = picFactor(clip, pos);
         if (f < 1) { c.fillStyle = `rgba(0,0,0,${1 - f})`; c.fillRect(0, 0, w, h); }     // Ein-/Ausblenden ueber Schwarz
       }
     }

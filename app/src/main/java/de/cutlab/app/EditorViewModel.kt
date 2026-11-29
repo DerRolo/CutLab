@@ -493,7 +493,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (r > 180f) r -= 360f
         if (r < -180f) r += 360f
         val n = Math.round(r / 45f) * 45f
-        return if (abs(n - r) < 4f) n else r
+        val zone = if (Math.round(n / 45f) % 2 == 0) 7f else 4f      // 0/90/180 haften staerker (Huerde zum Loesen), 45 etwas weniger
+        return if (abs(n - r) < zone) n else r
     }
 
     fun transform(dx: Float, dy: Float, z: Float, dr: Float = 0f) {
@@ -579,7 +580,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setClipGain(id: Long, db: Float) = live { p -> p.copy(clips = p.clips.map { if (it.id == id) it.copy(gainDb = db) else it }) }
     fun setAudioGain(id: Long, db: Float) = live { p -> p.copy(audios = p.audios.map { if (it.id == id) it.copy(gainDb = db) else it }) }
-    fun setVideoGain(id: Long, db: Float) = live { p -> p.copy(videos = p.videos.map { if (it.id == id) it.copy(gainDb = db) else it }) }
+    fun setVideoGain(id: Long, db: Float) = live { p -> p.copy(videos = p.videos.map { if (it.id == id) it.copy(gainDb = db, muted = false) else it }) }
     // ---------- Drehen / Zuschneiden / Einpassen (Hauptclip, Overlay-Video, Bild) ----------
     fun clipAt(t: Long): Clip? = project.clips.firstOrNull { t >= it.startMs && t < it.startMs + it.durMs }
 
@@ -660,11 +661,48 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val b = cs.getOrNull(i + 1)
         project = project.copy(clips = project.clips.map {
             when {
-                it.id == a.id -> it.copy(fadeOutMs = minOf(ms, it.durMs))
-                b != null && it.id == b.id -> it.copy(fadeInMs = minOf(ms, it.durMs))
+                it.id == a.id -> it.copy(fadeOutMs = minOf(ms, it.durMs), vFadeOut = -1L)
+                b != null && it.id == b.id -> it.copy(fadeInMs = minOf(ms, it.durMs), vFadeIn = -1L)
                 else -> it
             }
         })
+    }
+
+    /** Ton-Ein-/Ausblenden aus dem Panel: friert das Bild vorher ein, damit es nicht mitlaeuft. */
+    fun setSoundFade(k: Kind, id: Long, fin: Long, fout: Long) {
+        snap()
+        project = when (k) {
+            Kind.CLIP -> project.copy(clips = project.clips.map { if (it.id == id) it.copy(vFadeIn = it.picIn, vFadeOut = it.picOut, fadeInMs = fin.coerceIn(0, it.durMs), fadeOutMs = fout.coerceIn(0, it.durMs)) else it })
+            Kind.VIDEO -> project.copy(videos = project.videos.map { if (it.id == id) it.copy(vFade = it.picFade, fadeMs = fin.coerceIn(0, it.durMs / 2)) else it })
+            else -> project
+        }
+    }
+
+    /** Bild-Ein-/Ausblenden getrennt vom Ton (Hauptclip: Ein und Aus einzeln, Overlay-Video: beide Seiten gleich). */
+    fun setPicFade(k: Kind, id: Long, fin: Long, fout: Long) {
+        snap()
+        project = when (k) {
+            Kind.CLIP -> project.copy(clips = project.clips.map { if (it.id == id) it.copy(vFadeIn = fin.coerceIn(0, it.durMs), vFadeOut = fout.coerceIn(0, it.durMs)) else it })
+            Kind.VIDEO -> project.copy(videos = project.videos.map { if (it.id == id) it.copy(vFade = fin.coerceIn(0, it.durMs / 2)) else it })
+            else -> project
+        }
+    }
+
+    /** Position (x = nach rechts, y = nach oben) in Bildpunkten der Leinwand, Mitte = 0. */
+    fun posPx(k: Kind, id: Long): Pair<Float, Float> {
+        val (x, y) = currentXY(Selection(k, id))
+        return (x - 0.5f) * project.aspect.w to -(y - 0.5f) * project.aspect.h
+    }
+    fun setPosPx(k: Kind, id: Long, px: Float?, py: Float?) = live { p ->
+        val w = p.aspect.w.toFloat(); val h = p.aspect.h.toFloat()
+        fun nx(old: Float) = if (px != null) px / w + 0.5f else old
+        fun ny(old: Float) = if (py != null) 0.5f - py / h else old
+        when (k) {
+            Kind.CLIP -> p.copy(clips = p.clips.map { if (it.id == id) it.copy(x = nx(it.x), y = ny(it.y)) else it })
+            Kind.VIDEO -> p.copy(videos = p.videos.map { if (it.id == id) it.copy(x = nx(it.x), y = ny(it.y)) else it })
+            Kind.IMAGE -> p.copy(images = p.images.map { if (it.id == id) it.copy(x = nx(it.x), y = ny(it.y)) else it })
+            else -> p
+        }
     }
 
     fun setVideoFade(id: Long, ms: Long) { snap(); project = project.copy(videos = project.videos.map { if (it.id == id) it.copy(fadeMs = ms) else it }) }

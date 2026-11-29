@@ -1,5 +1,14 @@
 # Changelog
 
+## Update 22 (Web + Android; Android nicht kompiliert getestet)
+- **Eigenschaften-Leiste unter der Zeitleiste neu:** zwei Reiter **Basis** (Zoom-Faktor, Drehung, Position X/Y, Symbolleiste Einpassen / Füllen / 90° drehen / Zuschneiden / Zurücksetzen) und **Effekte** (Lautstärke, Ein-/Ausblenden, Übergang). Mit dem Pfeil rechts lässt sie sich **einklappen**, damit man das Bild frei schieben kann (Zustand bleibt gespeichert, Web).
+- **Alle Regler gleich:** Symbol links, Regler gleich lang, Wert rechts. Den Wert antippen und eintippen (jetzt auch Zoom, Drehung, X, Y, Zuschnitt, nicht nur dB). Regler zweimal antippen = Standardwert.
+- **Ein (i) pro Bereich** (oben rechts in der Leiste) statt vieler kleiner.
+- **Ton und Bild getrennt ein-/ausblenden** (Hauptclip: Ein und Aus einzeln; Overlay-Video: beide Seiten gemeinsam). Alte Projekte laufen weiter: solange nichts getrennt eingestellt ist, folgt das Bild dem Ton. Die weißen Punkte in der Zeitleiste ändern weiterhin Ton (und das Bild, solange es dem Ton folgt).
+- **Drehung rastet bei 0°/90°/180° ein** mit Hürde: Zum Lösen muss man erst ein Stück weiterdrehen, kurz davor rastet es wieder ein (Zwei-Finger-Drehung, Griff in der Vorschau, Regler; Web vibriert kurz).
+- Web: Eigenschaften-Fenster der Vorschau mit Symbolen und Zoom als Faktor (1 = normal); Overlay-„Ton an/aus“-Knopf ist im Lautsprecher-Symbol aufgegangen.
+- Android: Position X/Y und Zoom-Faktor zum Eintippen im Panel, Symbole statt Texten.
+
 ## Update 21 (Web + Android; Android nicht kompiliert getestet)
 - **Nur noch ein (i):** unten rechts in der Werkzeugleiste, mit allen Erklärungen (Vorschau, Bearbeiten, Zeitleiste, Werkzeuge). Die (i) an Transportleiste, Bearbeiten-Leiste und Zeitleiste sind weg; die Hilfe erklärt nichts Selbstverständliches mehr.
 - **Magnet-Knopf** (Web: Taste N): an = Abspielkopf (beim Spulen) und Elemente docken an Anfängen und Enden an, aus = kein Andocken.

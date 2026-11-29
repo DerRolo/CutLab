@@ -60,7 +60,7 @@ object ProjectStore {
         put("clips", arr(p.clips) {
             JSONObject().put("id", it.id).put("uri", it.uri).put("src", it.srcDurMs).put("in", it.inMs).put("out", it.outMs)
                 .put("start", it.startMs).put("aspect", it.aspect.toDouble()).put("hasAudio", it.hasAudio).put("gain", it.gainDb.toDouble()).put("fin", it.fadeInMs).put("fout", it.fadeOutMs)
-                .put("cx", it.x.toDouble()).put("cy", it.y.toDouble()).put("sc", it.sc.toDouble()).also { o -> xfPut(o, it.xf) }
+                .put("vfin", it.vFadeIn).put("vfout", it.vFadeOut).put("cx", it.x.toDouble()).put("cy", it.y.toDouble()).put("sc", it.sc.toDouble()).also { o -> xfPut(o, it.xf) }
         })
         put("texts", arr(p.texts) {
             JSONObject().put("id", it.id).put("text", it.text).put("s", it.startMs).put("d", it.durMs)
@@ -73,7 +73,7 @@ object ProjectStore {
         put("videos", arr(p.videos) {
             JSONObject().put("id", it.id).put("uri", it.uri).put("src", it.srcDurMs).put("aspect", it.aspect.toDouble())
                 .put("s", it.startMs).put("in", it.inMs).put("d", it.durMs).put("x", it.x.toDouble()).put("y", it.y.toDouble())
-                .put("scale", it.scale.toDouble()).put("track", it.track).put("fade", it.fadeMs)
+                .put("scale", it.scale.toDouble()).put("track", it.track).put("fade", it.fadeMs).put("vfade", it.vFade)
                 .put("muted", it.muted).put("hasAudio", it.hasAudio).put("gain", it.gainDb.toDouble()).also { o -> xfPut(o, it.xf) }
         })
         put("audios", arr(p.audios) {
@@ -107,7 +107,7 @@ object ProjectStore {
                     acc = s + dur
                     Clip(it.getLong("id"), it.getString("uri"), it.getLong("src"), it.getLong("in"), it.getLong("out"),
                         s, it.optDouble("aspect", 0.5625).toFloat(), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat(), it.optLong("fin", 0), it.optLong("fout", 0),
-                        it.optDouble("cx", 0.5).toFloat(), it.optDouble("cy", 0.5).toFloat(), it.optDouble("sc", 1.0).toFloat(), xfGet(it))
+                        it.optDouble("cx", 0.5).toFloat(), it.optDouble("cy", 0.5).toFloat(), it.optDouble("sc", 1.0).toFloat(), xfGet(it), it.optLong("vfin", -1L), it.optLong("vfout", -1L))
                 }
             },
             texts = list(j.optJSONArray("texts")) {
@@ -121,7 +121,7 @@ object ProjectStore {
             videos = list(j.optJSONArray("videos")) {
                 VideoItem(it.getLong("id"), it.getString("uri"), it.getLong("src"), it.getDouble("aspect").toFloat(),
                     it.getLong("s"), it.getLong("in"), it.getLong("d"), it.getDouble("x").toFloat(), it.getDouble("y").toFloat(),
-                    it.getDouble("scale").toFloat(), it.getInt("track"), it.getLong("fade"), it.getBoolean("muted"), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat(), xfGet(it))
+                    it.getDouble("scale").toFloat(), it.getInt("track"), it.getLong("fade"), it.getBoolean("muted"), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat(), xfGet(it), it.optLong("vfade", -1L))
             },
             audios = list(j.optJSONArray("audios")) {
                 AudioItem(it.getLong("id"), it.getString("uri"), it.getString("name"), it.getLong("src"), it.getLong("s"), it.getLong("in"), it.getLong("d"), it.optInt("lane", 0), it.optDouble("gain", 0.0).toFloat(), it.optLong("fin", 0), it.optLong("fout", 0))
