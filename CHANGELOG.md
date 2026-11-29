@@ -2,6 +2,11 @@
 
 Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.
 
+## Update 7 (Web-App)
+- Dateien werden nach ihrer echten Art eingefügt: Eine MP3 landet immer auf einer Tonspur, ein Bild auf einer Bildspur, egal über welchen Menüpunkt sie kam
+- Neuer Menüpunkt „Alle Medien“ in + Media und + Overlay (Video, Bild und Ton in einem Rutsch)
+- Gesamtlautstärke (Bus) oben neben Export: regelt nur das Hören in der App, nicht den Export; wird gemerkt
+
 ## Update 6
 - **Neu: Web-App** im Ordner `web/` – gleiches Aussehen und gleiche Bedienung, installierbar auf iPhone, Desktop und Android, funktioniert offline
 - Eigener Workflow `web.yml` veröffentlicht sie über GitHub Pages; Web-Änderungen bauen keine neue APK mehr

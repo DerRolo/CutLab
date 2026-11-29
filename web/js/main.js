@@ -1,5 +1,5 @@
 import { S, on, emit, snap, live, change, undo, select, selectedItem, split, deleteSelected, addVideos, addOverlayVideo, addImage, addAudio, addText, newProj, loadProject, loadPresets, saveNow, setSubs, renameProject, total } from './state.js';
-import { ASPECTS, fmtTime, clamp, find, evenWords } from './model.js';
+import { ASPECTS, fmtTime, clamp, find, evenWords, kindOfFile } from './model.js';
 import { Engine } from './engine.js';
 import { initTimeline } from './timeline.js';
 import { renderPanel, openProjects, openSubList, HELP } from './panels.js';
@@ -18,6 +18,7 @@ $('#btnMenu').innerHTML = ic('menu', 24);
 $('#penIc').innerHTML = ic('edit', 16);
 $('#btnExport').innerHTML = ic('download', 20) + ' Export';
 $('#btnLoop').innerHTML = ic('repeat');
+$('#btnMaster').innerHTML = ic('volume', 22);
 $('#btnZoomOut').innerHTML = ic('zoomout');
 $('#btnZoomIn').innerHTML = ic('zoomin');
 $('#btnFs').innerHTML = ic('fullscreen');
@@ -260,12 +261,26 @@ function showMenu(anchor, entries) {
   m.onclick = ev => { const b = ev.target.closest('button'); if (b) { close(); entries[+b.dataset.i].run(); } };
 }
 async function importWith(fn) { const m = await fn(); if (m) alertBox(m); }
+// Jede Datei wird nach ihrer tatsaechlichen Art eingefuegt (Video, Bild oder Ton), egal ueber welchen Menuepunkt sie kam
+async function addFiles(files, overlay) {
+  if (!files.length) return;
+  const g = { video: [], image: [], audio: [] };
+  files.forEach(f => g[kindOfFile(f)].push(f));
+  busyShort('Dateien werden geladen …');
+  try {
+    if (g.video.length) await importWith(() => (overlay ? addOverlayVideo(g.video[0], true) : addVideos(g.video)));
+    for (const f of g.image) await importWith(() => addImage(f, overlay));
+    for (const f of g.audio) await importWith(() => addAudio(f, overlay));
+  } finally { busyEnd(); }
+}
 function mediaEntries(overlay) {
+  const one = (icon, label, accept, multi) => ({ icon, label, run: async () => addFiles(await pick(accept, multi), overlay) });
   return [
-    { icon: 'movie', label: 'Video', run: async () => { const f = await pick('video/*', !overlay); if (!f.length) return; busyShort('Video wird geladen …'); await importWith(() => overlay ? addOverlayVideo(f[0], true) : addVideos(f)); busyEnd(); } },
-    { icon: 'image', label: 'Bild', run: async () => { const f = await pick('image/*'); if (f.length) await importWith(() => addImage(f[0], overlay)); } },
+    one('addcircle', 'Alle Medien', 'video/*,image/*,audio/*', !overlay),
+    one('movie', 'Video', 'video/*', !overlay),
+    one('image', 'Bild', 'image/*', false),
     { icon: 'title', label: 'Text', run: () => { const id = addText(overlay); editSelectedText(true, id); } },
-    { icon: 'music', label: 'Musik', run: async () => { const f = await pick('audio/*,video/mp4'); if (f.length) await importWith(() => addAudio(f[0], overlay)); } }
+    one('music', 'Musik', 'audio/*', false)
   ];
 }
 let shortModal = null;
@@ -413,4 +428,28 @@ window.addEventListener('pagehide', () => saveNow());
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (autoUpd()) setTimeout(async () => { await checkUpdate(false); banner(); }, 3000);
   window.__cutlab = { S, engine, tl };      // fuer Tests
+})();
+
+// ---------- Gesamtlautstaerke (Bus): nur fuer das Hoeren in der App, nicht im Export ----------
+(function master() {
+  let v = 1, prev = 1;
+  try { const s = parseFloat(localStorage.getItem('cutlab-master')); if (!isNaN(s)) v = clamp(s, 0, 1); } catch (e) {}
+  const apply = () => { engine.setMaster(v); $('#btnMaster').innerHTML = ic(v === 0 ? 'volumeoff' : 'volume', 22); try { localStorage.setItem('cutlab-master', v); } catch (e) {} };
+  apply();
+  let pop = null;
+  const close = () => { pop && pop.remove(); pop = null; document.removeEventListener('pointerdown', away, true); };
+  const away = e => { if (pop && !pop.contains(e.target) && !e.target.closest('#btnMaster')) close(); };
+  $('#btnMaster').onclick = () => {
+    if (pop) return close();
+    pop = document.createElement('div'); pop.id = 'volPop';
+    pop.innerHTML = `<div class="vr"><button class="ib" id="vpMute" aria-label="Stumm"></button><input type="range" id="vpR" min="0" max="100" step="1"><b id="vpV"></b>${infoBtn('Gesamtlautstärke', 'Regelt die Lautstärke der ganzen App beim Abspielen, damit du am PC nicht die Systemlautstärke ändern musst.\nSie wirkt nur auf das, was du hörst. Das exportierte Video bleibt unverändert.')}</div><small>Gilt für die ganze Wiedergabe, nicht für den Export.</small>`;
+    document.body.appendChild(pop);
+    const r = $('#btnMaster').getBoundingClientRect();
+    pop.style.top = r.bottom + 6 + 'px'; pop.style.left = clamp(r.right - 300, 6, innerWidth - pop.offsetWidth - 6) + 'px';
+    const sync = () => { pop.querySelector('#vpR').value = Math.round(v * 100); pop.querySelector('#vpV').textContent = Math.round(v * 100) + ' %'; pop.querySelector('#vpMute').innerHTML = ic(v === 0 ? 'volumeoff' : 'volume', 22); };
+    sync();
+    pop.querySelector('#vpR').oninput = e => { v = +e.target.value / 100; if (v > 0) prev = v; apply(); sync(); };
+    pop.querySelector('#vpMute').onclick = () => { if (v > 0) { prev = v; v = 0; } else v = prev || 1; apply(); sync(); };
+    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+  };
 })();

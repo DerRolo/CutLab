@@ -1,5 +1,5 @@
 // Vorschau-Engine: spielt Videos/Ton synchron zur Zeitleiste und zeichnet alles auf eine Canvas.
-import { dbToLin, listOf, KINDS } from './model.js';
+import { dbToLin, kindOfFile } from './model.js';
 import { Painter } from './painter.js';
 
 export class Engine {
@@ -12,12 +12,13 @@ export class Engine {
     this.painter = new Painter(mid => this.media.get(mid)?.img || null);
     this.onThumbs = () => {};
     this.thumbQueue = Promise.resolve();
+    this.master = 1;          // Gesamtlautstaerke der Wiedergabe (nur zum Hoeren, nicht im Export)
+    this.spkOn = true;
   }
 
   // ---- Medien ----
   async addMedia(mid, blob, name) {
-    const type = blob.type || '';
-    const kind = type.startsWith('image/') ? 'image' : type.startsWith('audio/') ? 'audio' : 'video';
+    const kind = kindOfFile(blob);
     const m = { mid, blob, name: name || '', kind, dur: 0, w: 0, h: 0, url: URL.createObjectURL(blob), thumbs: [] };
     if (kind === 'image') {
       const img = new Image();
@@ -79,6 +80,7 @@ export class Engine {
       this.bus.connect(this.speaker); this.speaker.connect(this.ac.destination);
       this.bus.connect(this.rec);
       this.els.forEach(e => this.hook(e));
+      this.applySpeaker();
     }
     if (this.ac.state !== 'running') this.ac.resume();
   }
@@ -90,7 +92,9 @@ export class Engine {
       e.node.connect(e.gain); e.gain.connect(this.bus);
     } catch (err) {}
   }
-  setSpeaker(on) { if (this.speaker) this.speaker.gain.value = on ? 1 : 0; }
+  setSpeaker(on) { this.spkOn = on; this.applySpeaker(); }
+  setMaster(v) { this.master = v; this.applySpeaker(); }
+  applySpeaker() { if (this.speaker) this.speaker.gain.value = this.spkOn ? this.master * this.master : 0; }
 
   entry(item, kind) {
     let e = this.els.get(item.id);

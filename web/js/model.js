@@ -63,3 +63,19 @@ export function allMediaIds(p) {
 export function trackName(kind, lane) {
   return { clip: 'Video 1', video: `Video ${lane + 2}`, sub: 'Untertitel', text: `Text ${lane + 1}`, image: `Bild ${lane + 1}`, audio: `Ton ${lane + 1}` }[kind];
 }
+
+// Art einer Datei am Typ bzw. an der Endung erkennen (unabhaengig davon, ueber welchen Menuepunkt sie kam)
+const EXT = {
+  video: 'mp4 mov m4v webm mkv avi 3gp mpg mpeg ogv',
+  audio: 'mp3 wav m4a aac ogg oga flac opus wma weba',
+  image: 'png jpg jpeg gif webp bmp heic heif avif'
+};
+export function kindOfFile(f) {
+  const t = f.type || '';
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  if (t.startsWith('image/')) return 'image';
+  if (t.startsWith('audio/')) return 'audio';
+  if (t.startsWith('video/')) return /^(m4a|mp3|aac|wav|flac|opus|oga|weba)$/.test(ext) ? 'audio' : 'video';
+  for (const k of Object.keys(EXT)) if (EXT[k].split(' ').includes(ext)) return k;
+  return 'video';
+}

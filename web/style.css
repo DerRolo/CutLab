@@ -140,3 +140,9 @@ body.fs #app{max-width:none;padding:0}
 body.fs #btnFsExit{display:flex}
 .fsx{position:absolute;top:8px;right:8px;z-index:4;background:#0008}
 @media (min-width:900px){#timeline{height:240px}}
+
+#volPop{position:fixed;z-index:60;background:#2b2b36;border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px #000a;width:min(300px,92vw)}
+#volPop .vr{display:flex;align-items:center;gap:8px}
+#volPop input{flex:1;accent-color:var(--acc);height:36px}
+#volPop b{width:46px;text-align:right;color:#69f0ae;font-weight:500}
+#volPop small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
