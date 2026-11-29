@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>CutLab</title>
+<meta name="theme-color" content="#101014">
+<meta name="description" content="CutLab – einfacher Video-Editor mit Mehrspur-Timeline und automatischen Untertiteln.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CutLab">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button class="ib" id="btnMenu" aria-label="Menü"></button>
+    <button id="nameBox"><span id="projName"></span><i id="penIc"></i></button>
+    <button class="btn primary" id="btnExport"></button>
+  </header>
+  <div id="banner" hidden></div>
+  <section id="preview">
+    <div id="stage"><canvas id="cv"></canvas></div>
+    <div id="empty"></div>
+    <button id="pzBadge" hidden></button>
+    <button class="ib fsx" id="btnFsExit" hidden></button>
+  </section>
+  <div id="transport">
+    <button class="ib" id="btnPlay"></button>
+    <button class="ib" id="btnLoop"></button>
+    <span id="timeLbl">0:00.0 / 0:00.0</span>
+    <span class="grow"></span>
+    <select id="aspectSel" aria-label="Format"><option>9:16</option><option>16:9</option><option>1:1</option></select>
+    <button class="ib" id="btnZoomOut"></button>
+    <button class="ib" id="btnZoomIn"></button>
+    <button class="ib" id="btnFs"></button>
+    <span id="infoTransport"></span>
+  </div>
+  <div id="editbar"></div>
+  <div id="resizer"><i></i><span id="infoTl"></span></div>
+  <section id="timeline"></section>
+  <section id="panel" hidden></section>
+  <nav id="tools"></nav>
+</div>
+<div id="drawerBg" hidden></div>
+<aside id="drawer"></aside>
+<div class="screen" id="scrProjects" hidden></div>
+<div class="screen" id="scrSubs" hidden></div>
+<input type="file" id="fileIn" hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

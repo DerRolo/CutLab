@@ -2,6 +2,10 @@
 
 Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.
 
+## Update 6
+- **Neu: Web-App** im Ordner `web/` – gleiches Aussehen und gleiche Bedienung, installierbar auf iPhone, Desktop und Android, funktioniert offline
+- Eigener Workflow `web.yml` veröffentlicht sie über GitHub Pages; Web-Änderungen bauen keine neue APK mehr
+
 ## Update 5
 - Absturz beim Start behoben (Rückgängig-Zähler wurde zu spät angelegt)
 

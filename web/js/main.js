@@ -1,0 +1,416 @@
+import { S, on, emit, snap, live, change, undo, select, selectedItem, split, deleteSelected, addVideos, addOverlayVideo, addImage, addAudio, addText, newProj, loadProject, loadPresets, saveNow, setSubs, renameProject, total } from './state.js';
+import { ASPECTS, fmtTime, clamp, find, evenWords } from './model.js';
+import { Engine } from './engine.js';
+import { initTimeline } from './timeline.js';
+import { renderPanel, openProjects, openSubList, HELP } from './panels.js';
+import { ic, infoBtn, modal, alertBox, promptBox, infoDialog, vibrate, esc } from './ui.js';
+import { MODELS, LANGS, generate } from './subs.js';
+import { exportVideo, saveFile } from './exporter.js';
+import { VERSION, U, checkUpdate, applyUpdate } from './updater.js';
+import { dbGet } from './db.js';
+
+const $ = s => document.querySelector(s);
+const engine = new Engine($('#cv'));
+S.engine = engine;
+
+// ---------- Statische Oberflaeche ----------
+$('#btnMenu').innerHTML = ic('menu', 24);
+$('#penIc').innerHTML = ic('edit', 16);
+$('#btnExport').innerHTML = ic('download', 20) + ' Export';
+$('#btnLoop').innerHTML = ic('repeat');
+$('#btnZoomOut').innerHTML = ic('zoomout');
+$('#btnZoomIn').innerHTML = ic('zoomin');
+$('#btnFs').innerHTML = ic('fullscreen');
+$('#btnFsExit').innerHTML = ic('fullscreen_exit', 24);
+$('#infoTransport').innerHTML = infoBtn('Wiedergabe', 'Play/Pause startet die Vorschau. Das Wiederholen-Symbol (grün = an) spielt endlos.\nFormat: 9:16 hochkant, 16:9 quer oder 1:1 – gilt auch für den Export.\nLupe −/+ zoomt die Timeline.\nVollbild zeigt nur das Video; Antippen startet/stoppt.');
+$('#infoTl').innerHTML = infoBtn('Timeline', 'Wischen: bewegt die weiße Linie (Abspielposition).\nAntippen: wählt ein Element aus.\nLange drücken und ziehen: verschiebt es, auch nach oben/unten auf andere Spuren. Es rastet an Kanten und am Playhead ein (kurzes Vibrieren).\nWeiße Ränder ziehen: kürzt.\nSpurname antippen: ganze Spur auswählen. Lange drücken: ganze Spur löschen.\nZwei Finger (oder Strg + Mausrad): Timeline zoomen.\nDiesen Griff nach oben/unten ziehen: Timeline größer oder kleiner.');
+$('#editbar').innerHTML = `<button class="tb" data-a="split">${ic('cut', 18)} Teilen</button><button class="tb" data-a="del">${ic('delete', 18)} Löschen</button><button class="tb" data-a="undo">${ic('undo', 18)} Rückgängig</button><button class="tb" data-a="desel">${ic('close', 18)} Abwählen</button><span class="sp"></span>${infoBtn('Bearbeiten', 'Teilen: schneidet das ausgewählte Element an der weißen Linie in zwei Teile.\nLöschen: entfernt das ausgewählte Element.\nRückgängig: macht den letzten Schritt rückgängig.\nAbwählen: hebt die Auswahl auf.')}`;
+$('#tools').innerHTML = `
+  <div class="tool" data-a="media" role="button">${ic('addcircle', 24)}<span>+ Media</span>${infoBtn('+ Media', 'Fügt Video, Bild, Text oder Musik an der Position der weißen Linie ein – auf der ersten Spur, wo Platz ist. Mehrere Videos hintereinander wählst du gleich zusammen aus.')}</div>
+  <div class="tool" data-a="overlay" role="button">${ic('layers', 24)}<span>+ Overlay</span>${infoBtn('+ Overlay', 'Legt das Element sofort auf eine neue Spur über dem Hauptvideo, zum Beispiel ein kleines Video im Bild, ein Logo oder ein Text.')}</div>
+  <div class="tool" data-a="subs" role="button">${ic('subtitles', 24)}<span>Untertitel</span></div>
+  <div class="tool" data-a="sublist" role="button">${ic('list', 24)}<span>Untertitel-Liste</span></div>`;
+
+const tl = initTimeline($('#timeline'));
+engine.onThumbs = () => tl.rebuild();
+try { const h = +localStorage.getItem('cutlab-tlh'); if (h) $('#timeline').style.height = clamp(h, 80, 360) + 'px'; } catch (e) {}
+
+// ---------- Anzeige-Aktualisierung ----------
+let renderUntil = 0;
+const dirty = (ms = 800) => { renderUntil = performance.now() + ms; };
+function chrome() {
+  const p = S.project;
+  $('#projName').textContent = p.name;
+  $('#aspectSel').value = p.aspect;
+  const empty = !p.clips.length && !p.videos.length && !p.images.length && !p.texts.length && !p.audios.length && !p.subs.length;
+  $('#empty').innerHTML = empty ? '<b>Noch leer</b>Unten auf „+ Media“ tippen und ein Video wählen' : '';
+  $('#btnLoop').classList.toggle('on', S.loop);
+  $('#btnPlay').innerHTML = ic(S.playing ? 'pause' : 'play', 26);
+  $('#editbar [data-a=undo]').disabled = !S.undo.length;
+  $('#editbar [data-a=desel]').disabled = !(S.sel || S.trackSel);
+  document.title = 'CutLab – ' + p.name;
+  fit();
+}
+const hooks = {
+  editText: () => editSelectedText(false),
+  subList: () => openSubs()
+};
+on(what => {
+  dirty();
+  if (what === 'seek') return;
+  if (what === 'presets') return;
+  if (what === 'all' || what === 'sel' || what === 'drag') tl.rebuild();
+  if (what === 'all') engine.prune(S.project);
+  if (what === 'all' || what === 'sel') renderPanel($('#panel'), hooks);
+  if (what !== 'drag' && what !== 'live') chrome();
+});
+
+// ---------- Vorschau: Groesse ----------
+function fit() {
+  const a = ASPECTS[S.project.aspect];
+  engine.size(a.w, a.h);
+  const box = $('#preview').getBoundingClientRect();
+  const s = Math.min(box.width / a.w, box.height / a.h);
+  $('#cv').style.width = Math.floor(a.w * s) + 'px';
+  $('#cv').style.height = Math.floor(a.h * s) + 'px';
+}
+new ResizeObserver(fit).observe($('#preview'));
+
+// ---------- Vorschau: Bedienung ----------
+const pv = { z: 1, x: 0, y: 0 };
+function applyPv() {
+  if (pv.z < 1.01) { pv.z = 1; pv.x = 0; pv.y = 0; }
+  $('#stage').style.transform = `translate(${pv.x}px,${pv.y}px) scale(${pv.z})`;
+  const b = $('#pzBadge'); b.hidden = pv.z <= 1.01; b.textContent = pv.z.toFixed(1) + 'x  ✕';
+}
+$('#pzBadge').onclick = () => { pv.z = 1; applyPv(); };
+const GX = [0.1, 0.382, 0.5, 0.618, 0.9], GY = [0.1, 0.382, 0.5, 0.618, 0.9];
+const guides = { on: false, sx: null, sy: null };
+const overlayKind = () => ['text', 'image', 'sub', 'video'].includes(S.sel && S.sel.kind);
+function snapVal(v, gs) { for (const g of gs) if (Math.abs(v - g) < 0.014) return [g, g]; return [v, null]; }
+const ptrs = new Map();
+let gest = null;
+const toCanvas = (cx, cy) => { const r = $('#cv').getBoundingClientRect(); return { x: (cx - r.left) / r.width * engine.canvas.width, y: (cy - r.top) / r.height * engine.canvas.height }; };
+
+$('#cv').addEventListener('pointerdown', e => {
+  $('#cv').setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) {
+    gest = { x0: e.clientX, y0: e.clientY, moved: false, started: false, hit: null };
+    const H = engine.handles(S.sel, engine.canvas.width, engine.canvas.height);
+    if (H) {
+      const c = toCanvas(e.clientX, e.clientY), r = H.rad * 1.6;
+      const d = q => Math.hypot(c.x - q.x, c.y - q.y) <= r;
+      if ((S.sel.kind === 'text' || S.sel.kind === 'sub') && d(H.pen)) gest.hit = 'pen';
+      else if (d(H.del)) gest.hit = 'del';
+      else if (d(H.close)) gest.hit = 'close';
+    }
+  } else if (gest) gest.moved = true;
+});
+function pinchState() {
+  const [a, b] = [...ptrs.values()];
+  return { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+}
+$('#cv').addEventListener('pointermove', e => {
+  const pt = ptrs.get(e.pointerId); if (!pt || !gest) return;
+  const prev = { ...pt };
+  const wasTwo = ptrs.size === 2 ? pinchState() : null;
+  pt.x = e.clientX; pt.y = e.clientY;
+  const r = $('#cv').getBoundingClientRect();
+  if (ptrs.size === 1) {
+    if (!gest.moved && Math.hypot(pt.x - gest.x0, pt.y - gest.y0) > 8) gest.moved = true;
+    if (gest.moved && !gest.hit && overlayKind()) moveSelected((pt.x - prev.x) / r.width, (pt.y - prev.y) / r.height);
+  } else if (ptrs.size === 2 && wasTwo) {
+    const now = pinchState(), z = wasTwo.d > 0 ? now.d / wasTwo.d : 1;
+    if (overlayKind()) { scaleSelected(z); moveSelected((now.cx - wasTwo.cx) / r.width, (now.cy - wasTwo.cy) / r.height); }
+    else { pv.z = clamp(pv.z * z, 1, 5); pv.x += now.cx - wasTwo.cx; pv.y += now.cy - wasTwo.cy; applyPv(); }
+  }
+  dirty();
+});
+function endPtr(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (!gest) return;
+  if (ptrs.size === 0) {
+    const g = gest; gest = null;
+    guides.on = false; guides.sx = guides.sy = null; dirty();
+    if (!g.moved && e.type === 'pointerup') {
+      if (g.hit === 'pen') editSelectedText(false);
+      else if (g.hit === 'del') deleteSelected();
+      else if (g.hit === 'close') select(null);
+      else if (overlayKind()) select(null);
+      else togglePlay();
+    }
+  }
+}
+$('#cv').addEventListener('pointerup', endPtr);
+$('#cv').addEventListener('pointercancel', endPtr);
+let raw = null;
+function moveSelected(dx, dy) {
+  const it = selectedItem(); if (!it) return;
+  const tgt = S.sel.kind === 'sub' ? S.project.subStyle : it;
+  if (!raw || raw.id !== S.sel.id) raw = { id: S.sel.id, x: tgt.x ?? 0.5, y: tgt.y ?? 0.5 };
+  raw.x = clamp(raw.x + dx, 0, 1); raw.y = clamp(raw.y + dy, 0, 1);
+  const [x, gx] = snapVal(raw.x, GX), [y, gy] = snapVal(raw.y, GY);
+  if ((gx != null && guides.sx !== gx) || (gy != null && guides.sy !== gy)) vibrate(8);
+  guides.on = true; guides.sx = gx; guides.sy = gy;
+  live(() => { tgt.x = x; tgt.y = y; });
+}
+function scaleSelected(z) {
+  const it = selectedItem(); if (!it) return;
+  live(() => {
+    if (S.sel.kind === 'text') it.size = clamp(it.size * z, 0.02, 0.2);
+    else if (S.sel.kind === 'sub') S.project.subStyle.size = clamp(S.project.subStyle.size * z, 0.025, 0.15);
+    else it.scale = clamp(it.scale * z, 0.05, 1.5);
+  });
+  raw = null;
+}
+$('#cv').addEventListener('pointerdown', () => { raw = null; }, true);
+function drawGuides() {
+  if (!guides.on) return;
+  const c = engine.c, w = engine.canvas.width, h = engine.canvas.height;
+  c.save(); c.lineWidth = 2; c.setLineDash([14, 14]); c.strokeStyle = 'rgba(255,255,255,.3)';
+  GX.forEach(g => { c.beginPath(); c.moveTo(g * w, 0); c.lineTo(g * w, h); c.stroke(); });
+  GY.forEach(g => { c.beginPath(); c.moveTo(0, g * h); c.lineTo(w, g * h); c.stroke(); });
+  c.setLineDash([]); c.strokeStyle = '#69f0ae'; c.lineWidth = 3;
+  if (guides.sx != null) { c.beginPath(); c.moveTo(guides.sx * w, 0); c.lineTo(guides.sx * w, h); c.stroke(); }
+  if (guides.sy != null) { c.beginPath(); c.moveTo(0, guides.sy * h); c.lineTo(w, guides.sy * h); c.stroke(); }
+  c.restore();
+}
+
+// ---------- Wiedergabe ----------
+function togglePlay() {
+  engine.unlock();
+  const t = total();
+  if (t <= 0) return;
+  if (S.playing) S.playing = false; else { if (S.pos >= t) S.pos = 0; S.playing = true; }
+  chrome();
+}
+$('#btnPlay').onclick = togglePlay;
+$('#btnLoop').onclick = () => { S.loop = !S.loop; chrome(); };
+$('#btnZoomOut').onclick = () => tl.setZoom(S.zoom * 0.75);
+$('#btnZoomIn').onclick = () => tl.setZoom(S.zoom * 1.33);
+$('#aspectSel').onchange = e => change(p => { p.aspect = e.target.value; });
+function setFs(on) {
+  document.body.classList.toggle('fs', on);
+  if (on) { select(null); try { document.documentElement.requestFullscreen?.(); } catch (e) {} } else if (document.fullscreenElement) document.exitFullscreen?.();
+  setTimeout(fit, 50);
+}
+$('#btnFs').onclick = () => setFs(true);
+$('#btnFsExit').onclick = () => setFs(false);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('fs')) setFs(false); });
+
+let last = performance.now(), lastLabel = '';
+function frame(now) {
+  const dt = Math.min(100, now - last); last = now;
+  if (S.playing) {
+    S.pos += dt;
+    const t = total();
+    if (S.pos >= t) {
+      if (S.loop && t > 0 && !S.exporting) S.pos = 0;
+      else { S.pos = t; S.playing = false; chrome(); }
+    }
+    tl.sync();
+  }
+  engine.tick(S.pos, S.playing, S.project);
+  if (S.playing || now < renderUntil || S.exporting) {
+    engine.hideHandles = !!(gest && gest.moved && overlayKind());
+    engine.render(S.pos, S.project, S.sel, !S.exporting);
+    if (!S.exporting) drawGuides();
+  }
+  const lbl = `${fmtTime(S.pos)} / ${fmtTime(total())}`;
+  if (lbl !== lastLabel) { $('#timeLbl').textContent = lbl; lastLabel = lbl; }
+  requestAnimationFrame(frame);
+}
+
+// ---------- Leiste, Griff, Werkzeuge ----------
+$('#editbar').addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  if (a === 'split') { const m = split(); if (m) alertBox(m); }
+  else if (a === 'del') { if (S.sel) deleteSelected(); else alertBox('Wähle zuerst ein Element aus.'); }
+  else if (a === 'undo') undo();
+  else if (a === 'desel') select(null);
+});
+let rz = null;
+$('#resizer').addEventListener('pointerdown', e => { if (e.target.closest('.info')) return; rz = { y: e.clientY, h: $('#timeline').getBoundingClientRect().height }; $('#resizer').setPointerCapture(e.pointerId); });
+$('#resizer').addEventListener('pointermove', e => { if (!rz) return; $('#timeline').style.height = clamp(rz.h - (e.clientY - rz.y), 80, 360) + 'px'; });
+$('#resizer').addEventListener('pointerup', () => { if (rz) { try { localStorage.setItem('cutlab-tlh', parseInt($('#timeline').style.height)); } catch (e) {} } rz = null; tl.rebuild(); });
+
+function pick(accept, multiple) {
+  return new Promise(res => {
+    const i = $('#fileIn');
+    i.accept = accept; i.multiple = !!multiple; i.value = '';
+    i.onchange = () => res([...i.files]); i.oncancel = () => res([]);
+    i.click();
+  });
+}
+function showMenu(anchor, entries) {
+  document.querySelectorAll('.popmenu').forEach(m => m.remove());
+  const m = document.createElement('div');
+  m.className = 'popmenu';
+  m.innerHTML = entries.map((en, i) => `<button data-i="${i}">${ic(en.icon, 20)} ${en.label}</button>`).join('');
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = clamp(r.left, 6, innerWidth - 170) + 'px';
+  m.style.bottom = (innerHeight - r.top + 4) + 'px';
+  const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); };
+  const away = ev => { if (!m.contains(ev.target)) close(); };
+  setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+  m.onclick = ev => { const b = ev.target.closest('button'); if (b) { close(); entries[+b.dataset.i].run(); } };
+}
+async function importWith(fn) { const m = await fn(); if (m) alertBox(m); }
+function mediaEntries(overlay) {
+  return [
+    { icon: 'movie', label: 'Video', run: async () => { const f = await pick('video/*', !overlay); if (!f.length) return; busyShort('Video wird geladen …'); await importWith(() => overlay ? addOverlayVideo(f[0], true) : addVideos(f)); busyEnd(); } },
+    { icon: 'image', label: 'Bild', run: async () => { const f = await pick('image/*'); if (f.length) await importWith(() => addImage(f[0], overlay)); } },
+    { icon: 'title', label: 'Text', run: () => { const id = addText(overlay); editSelectedText(true, id); } },
+    { icon: 'music', label: 'Musik', run: async () => { const f = await pick('audio/*,video/mp4'); if (f.length) await importWith(() => addAudio(f[0], overlay)); } }
+  ];
+}
+let shortModal = null;
+function busyShort(t) { shortModal = modal({ html: `<p>${esc(t)}</p><div class="progress ind"><i></i></div>`, buttons: [] }); }
+function busyEnd() { shortModal && shortModal.close(); shortModal = null; }
+$('#tools').addEventListener('click', e => {
+  if (e.target.closest('.info')) return;
+  const t = e.target.closest('.tool'); if (!t) return;
+  engine.unlock();
+  const a = t.dataset.a;
+  if (a === 'media') showMenu(t, mediaEntries(false));
+  else if (a === 'overlay') showMenu(t, mediaEntries(true));
+  else if (a === 'subs') subsDialog();
+  else if (a === 'sublist') { if (!S.project.subs.length) alertBox('Noch keine Untertitel. Erzeuge sie zuerst über „Untertitel“.'); else openSubs(); }
+});
+function openSubs() { openSubList($('#scrSubs'), hooks); }
+
+async function editSelectedText(isNew, id) {
+  const it = selectedItem(); if (!it) return;
+  const kind = S.sel.kind;
+  const v = await promptBox('Text bearbeiten', it.text);
+  if (v == null) { if (isNew) deleteSelected(); return; }
+  change(() => {
+    it.text = v;
+    if (kind === 'sub') { const ws = v.split(/\s+/).filter(Boolean); it.words = it.words && it.words.length === ws.length ? it.words.map((w, i) => ({ ...w, t: ws[i] })) : evenWords(v, it.startMs, it.endMs); }
+  });
+}
+
+// ---------- Untertitel erzeugen ----------
+function busyDialog(title, cancellable = true) {
+  let cancelled = false;
+  const m = modal({ title, html: '<p class="bst"></p><div class="progress"><i></i></div>', buttons: cancellable ? [{ label: 'Abbrechen', value: 'x' }] : [] });
+  m.promise.then(() => { cancelled = true; });
+  const st = m.el.querySelector('.bst'), bar = m.el.querySelector('.progress'), fill = bar.querySelector('i');
+  return {
+    set(text, f) { st.textContent = text; if (f == null || f < 0) { bar.classList.add('ind'); fill.style.width = ''; } else { bar.classList.remove('ind'); fill.style.width = Math.round(f * 100) + '%'; } },
+    isCancelled: () => cancelled, close: () => m.close()
+  };
+}
+function subsDialog() {
+  let model = 'small';
+  const m = modal({
+    title: 'Untertitel automatisch erzeugen',
+    html: `<div class="hint">Genauigkeit ${infoBtn('Genauigkeit', 'Je genauer, desto besser werden Wörter und Zeiten erkannt, aber desto länger dauert es und desto größer ist das Sprachmodell. Alles läuft auf deinem Gerät. Nur das einmalige Laden des Modells braucht Internet.')}</div>` +
+      Object.entries(MODELS).map(([k, v]) => `<label class="radio"><input type="radio" name="mdl" value="${k}" ${k === model ? 'checked' : ''}><span>${v.label}<small>${v.note}</small></span></label>`).join('') +
+      `<div class="hint" style="margin-top:8px">Sprache im Video</div><select class="field" id="lang">${LANGS.map(l => `<option value="${l[0]}">${l[1]}</option>`).join('')}</select>` +
+      `<p class="hint" style="margin-top:10px">Beim ersten Mal wird das Sprachmodell geladen, danach arbeitet alles auf dem Gerät. Bei langen Videos kann das einige Minuten dauern. Bitte die Seite währenddessen offen lassen.</p>`,
+    buttons: [{ label: 'Abbrechen', value: null }, { label: 'Starten', value: bg => ({ model: bg.querySelector('input[name=mdl]:checked').value, lang: bg.querySelector('#lang').value }), primary: true }]
+  });
+  m.promise.then(async v => {
+    if (!v) return;
+    const b = busyDialog('Untertitel wird erzeugt');
+    b.set('Wird vorbereitet …', -1);
+    try {
+      const subs = await generate({ model: v.model, lang: v.lang, onStatus: (t, f) => b.set(t, f), isCancelled: b.isCancelled });
+      b.close();
+      if (!subs) return;
+      if (!subs.length) { alertBox('Es wurde keine Sprache erkannt.'); return; }
+      setSubs(subs);
+      select({ kind: 'sub', id: subs[0].id });
+    } catch (e) {
+      b.close();
+      alertBox('Untertitel konnten nicht erzeugt werden: ' + (e.message || e) + '\n\nFürs erste Laden des Sprachmodells wird Internet gebraucht.', 'Fehler');
+    }
+  });
+}
+
+// ---------- Export ----------
+$('#btnExport').onclick = async () => {
+  if (total() <= 0) { alertBox('Das Projekt ist leer.'); return; }
+  engine.unlock(); select(null);
+  const b = busyDialog('Exportiere Video …');
+  b.set('Das Video wird in Echtzeit aufgenommen. Bitte diese Seite offen und im Vordergrund lassen.', 0);
+  try {
+    const res = await exportVideo({ onProgress: f => b.set('Das Video wird in Echtzeit aufgenommen. Bitte diese Seite offen und im Vordergrund lassen.\n' + Math.round(f * 100) + ' %', f), isCancelled: b.isCancelled });
+    b.close();
+    if (!res) return;
+    const how = await saveFile(res);
+    if (how !== 'abgebrochen') alertBox(how === 'geteilt' ? 'Fertig! Speichere das Video über das Menü in deine Galerie oder Dateien.' : 'Fertig! Das Video wurde in deinen Downloads gespeichert.');
+  } catch (e) { b.close(); S.exporting = false; S.playing = false; engine.setSpeaker(true); alertBox('Export fehlgeschlagen: ' + (e.message || e)); }
+  chrome();
+};
+
+// ---------- Menue links ----------
+const drawer = $('#drawer');
+function drawerHtml() {
+  return `<div class="dh"><button class="ib" id="dClose" aria-label="Menü schließen">${ic('back', 24)}</button>CutLab</div>
+  <button class="di" data-d="projects">${ic('folder')} Projekte</button>
+  <button class="di" data-d="new">${ic('add')} Neues Projekt</button>
+  <button class="di" data-d="rename">${ic('edit')} Projekt umbenennen</button>
+  <button class="di" data-d="help">${ic('info')} So funktioniert's</button>
+  <span class="sp"></span>
+  <div class="vcard"><div class="vh"><b>Version ${esc(VERSION)}</b>${infoBtn('Updates', 'Die Web-App prüft beim Start, ob es eine neuere Version gibt. Mit „Neu laden“ holt sie das Update, deine Projekte bleiben erhalten (sie liegen in diesem Browser).\n\nTipp: Über „Zum Startbildschirm hinzufügen“ bzw. „App installieren“ im Browser-Menü wird CutLab wie eine App installiert.')}</div>
+  <small>Web-App${window.matchMedia('(display-mode: standalone)').matches ? ' (installiert)' : ' (im Browser)'}</small>
+  ${U.status ? `<div class="st">${esc(U.status)}</div>` : '<div class="st"></div>'}
+  ${U.available ? `<button class="btn primary" data-d="apply">${esc(U.latest)} installieren</button>` : ''}
+  <button class="btn" data-d="check" ${U.checking ? 'disabled' : ''}>${U.checking ? 'Suche …' : 'Nach Update suchen'}</button>
+  <label><input type="checkbox" id="autoUpd" ${autoUpd() ? 'checked' : ''}> Beim Start automatisch suchen</label></div>`;
+}
+const autoUpd = () => { try { return localStorage.getItem('cutlab-autoupd') !== '0'; } catch (e) { return true; } };
+function openDrawer() { drawer.innerHTML = drawerHtml(); drawer.classList.add('open'); $('#drawerBg').hidden = false; }
+function closeDrawer() { drawer.classList.remove('open'); $('#drawerBg').hidden = true; }
+$('#btnMenu').onclick = () => (drawer.classList.contains('open') ? closeDrawer() : openDrawer());
+$('#drawerBg').onclick = closeDrawer;
+drawer.addEventListener('click', async e => {
+  if (e.target.closest('#dClose')) return closeDrawer();
+  const b = e.target.closest('[data-d]'); if (!b) return;
+  const d = b.dataset.d;
+  if (d === 'check') { await checkUpdate(true); drawer.innerHTML = drawerHtml(); banner(); }
+  else if (d === 'apply') applyUpdate();
+  else { closeDrawer(); if (d === 'projects') openProjects($('#scrProjects'), hooks); else if (d === 'new') newProj(); else if (d === 'rename') renameDialog(); else if (d === 'help') infoDialog('So funktioniert CutLab', HELP); }
+});
+drawer.addEventListener('change', e => { if (e.target.id === 'autoUpd') { try { localStorage.setItem('cutlab-autoupd', e.target.checked ? '1' : '0'); } catch (x) {} } });
+async function renameDialog() { const n = await promptBox('Projektname', S.project.name); if (n && n.trim()) renameProject(S.project.id, n.trim()); }
+$('#nameBox').onclick = renameDialog;
+let snoozed = false;
+function banner() {
+  const el = $('#banner');
+  if (U.available && !snoozed) { el.hidden = false; el.innerHTML = `<span>Update ${esc(U.latest)} verfügbar</span><button class="btn primary" id="bUpd">Neu laden</button><button class="btn" id="bLater">Später</button>`; $('#bUpd').onclick = applyUpdate; $('#bLater').onclick = () => { snoozed = true; el.hidden = true; }; }
+  else el.hidden = true;
+}
+
+// ---------- Tastatur (Desktop) ----------
+document.addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.querySelector('.modal-bg')) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+  else if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey) { const m = split(); if (m) alertBox(m); }
+  else if (e.key === 'ArrowLeft') { S.pos = clamp(S.pos - (e.shiftKey ? 1000 : 100), 0, total()); emit('seek'); tl.sync(); }
+  else if (e.key === 'ArrowRight') { S.pos = clamp(S.pos + (e.shiftKey ? 1000 : 100), 0, total()); emit('seek'); tl.sync(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && !S.exporting) { S.playing = false; engine.pauseAll(); chrome(); } });
+window.addEventListener('pagehide', () => saveNow());
+
+// ---------- Start ----------
+(async function start() {
+  await loadPresets();
+  const last = await dbGet('meta', 'last');
+  let ok = false;
+  if (last) { try { ok = await loadProject(last); } catch (e) { ok = false; } }
+  if (!ok) await newProj();
+  chrome(); tl.rebuild(); renderPanel($('#panel'), hooks);
+  requestAnimationFrame(frame);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (autoUpd()) setTimeout(async () => { await checkUpdate(false); banner(); }, 3000);
+  window.__cutlab = { S, engine, tl };      // fuer Tests
+})();

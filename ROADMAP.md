@@ -25,5 +25,12 @@ Stand: Version 1.x. Reihenfolge = grobe Priorität. Nichts hiervon ist versproch
 - [ ] Release-Signatur statt Debug-Schlüssel
 - [ ] Englische Oberfläche
 
+## Web-App
+- [ ] Web-Version im echten Einsatz testen (iPhone/Safari, Chrome, Firefox), besonders Export und Untertitel
+- [ ] Export schneller als Echtzeit (WebCodecs) und in 1080p
+- [ ] Feinmodus beim Kürzen und Namensliste für Untertitel (wie in der Android-App)
+- [ ] Vorschaubilder und Wellenform für Musik
+- [ ] Projekte als Datei sichern und zwischen Android und Web austauschen
+
 ## Geparkt: Windows-Version
-Eine Desktop-Version (gleiche Projekte, gleiche Logik) ist begonnen, aber **bewusst pausiert**, bis die Android-App rund ist. Stand und Notizen liegen getrennt vom Android-Code und beeinflussen ihn nicht.
+Die Web-App läuft auch auf dem PC (Chrome/Edge, installierbar). Eine eigene Windows-Programm-Version ist deshalb vorerst nicht nötig und bleibt **bewusst pausiert**. Stand und Notizen liegen getrennt vom Android-Code und beeinflussen ihn nicht.

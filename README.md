@@ -92,7 +92,24 @@
 
 ---
 
-## Installation und Updates
+## Web-App (iPhone, Desktop, jedes Gerät)
+
+CutLab gibt es zusätzlich als **Web-App**, die genauso aussieht und sich genauso bedient wie die Android-App. Sie läuft im Browser, lässt sich über „Zum Startbildschirm hinzufügen“ (iPhone/iPad) bzw. „App installieren“ (Chrome, Edge, Android) wie eine App installieren und funktioniert danach auch offline.
+
+- Adresse: `https://<dein-github-name>.github.io/CutLab/` (einmalig in GitHub unter *Settings → Pages → Source* auf **GitHub Actions** stellen)
+- Gleicher Aufbau: Mehrspur-Timeline, Andocken, Überschreiben, Overlays, Lautstärke in dB, Untertitel-Stile und Vorlagen, Projektliste, (i)-Infos
+- Untertitel laufen lokal im Browser (Whisper), das Modell wird einmalig geladen
+- Projekte und Medien bleiben im Browser des Geräts gespeichert (nichts wird hochgeladen)
+- Updates: Beim Start prüft die Web-App auf eine neue Version und lädt sie per „Neu laden“
+- Export: Das Video wird in Echtzeit aufgenommen (Bild + Ton) und als MP4 bzw. WebM gespeichert, aktuell in 720p
+- Der Quellcode liegt im Ordner `web/`, die Android-App bleibt davon unberührt
+
+Unterschiede zur Android-App: Export in Echtzeit und 720p statt 1080p, Untertitel ohne Namensliste und ohne Vosk, kein Feinmodus beim Kürzen. Details stehen in der [ROADMAP.md](ROADMAP.md).
+
+---
+
+## Installation und Updates (Android)
+
 
 1. Auf GitHub unter **Releases** die neueste `CutLab-build-….apk` laden und auf dem Handy antippen.
 2. Android fragt einmalig nach „Apps aus dieser Quelle installieren“ – erlauben.
@@ -111,6 +128,7 @@ Bei jedem Upload auf GitHub baut sich die App automatisch (GitHub Actions) und e
 - Spracherkennung: whisper.cpp (JNI, Wort-Zeitstempel) und Vosk
 - Text, Bilder und Untertitel zeichnet `OverlayPainter` – derselbe Code für Vorschau und Export
 - Updates: `Updater.kt` (GitHub-Release-Abfrage, Download, `PackageInstaller`)
+- Web-App: reines JavaScript (ES-Module) ohne Build-Schritt, Canvas für die Vorschau, MediaRecorder für den Export, Whisper über transformers.js, Speicher in IndexedDB, Service Worker für Offline und Installation
 - Mindestens Android 10 (API 29), 64-Bit-Geräte (arm64)
 - Mit Android Studio lässt sich der Ordner direkt öffnen
 
