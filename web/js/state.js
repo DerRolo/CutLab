@@ -6,6 +6,8 @@ export const S = {
   project: newProject(), pos: 0, playing: false, loop: false,
   sel: null,            // {kind,id}
   trackSel: null,       // {kind,lane}
+  hold: false,          // Nutzer bewegt gerade die Zeitleiste (Wiedergabe wartet)
+  rowH: (() => { try { return +localStorage.getItem('cutlab-rowh') || 30; } catch (e) { return 30; } })(),
   zoom: 60,             // Pixel pro Sekunde
   undo: [], redoLock: 0, lastLive: 0,
   engine: null, presets: [], defaultPreset: null,
@@ -257,6 +259,6 @@ export function deleteTrack(kind, lane) {
 export function trackItems(kind, lane) { return listOf(S.project, kind).filter(i => laneOf(kind, i) === lane); }
 
 // ---- Untertitel ----
-export function setSubs(subs) { change(p => { p.subs = subs; }); }
+export function setSubs(subs) { change(p => { p.subs = subs; p.subsOrig = JSON.parse(JSON.stringify(subs)); }); }      // subsOrig = Stand der automatischen Erzeugung (zum Zuruecksetzen)
 export const aspectOf = () => S.project.aspect;
 export { DEFAULT_SUBSTYLE, clamp, setLane };

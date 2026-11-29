@@ -176,8 +176,14 @@ export function openSubList(root, hooks) {
   root.hidden = false;
   const draw = () => {
     const subs = [...S.project.subs].sort((a, b) => a.startMs - b.startMs);
-    root.innerHTML = `<header class="scr-top"><button class="ib" id="sl-back">${ic('back')}</button><h2>Untertitel</h2></header><div class="scr-body">${subs.length ? subs.map(s => `<div class="subrow" data-id="${s.id}"><button class="time" data-seek>${fmtTime(s.startMs)}</button><textarea rows="2">${esc(s.text)}</textarea><button class="ib" data-del>${ic('delete')}</button></div>`).join('') : '<p class="hint pad">Noch keine Untertitel. Erzeuge sie zuerst über „Untertitel“.</p>'}</div>`;
+    root.innerHTML = `<header class="scr-top"><button class="ib" id="sl-back">${ic('back')}</button><h2>Untertitel</h2></header><div class="scr-body">${subs.length ? subs.map(s => `<div class="subrow" data-id="${s.id}"><button class="time" data-seek>${fmtTime(s.startMs)}</button><textarea rows="2">${esc(s.text)}</textarea><button class="ib" data-del>${ic('delete')}</button></div>`).join('') : '<p class="hint pad">Noch keine Untertitel. Erzeuge sie zuerst über „Untertitel“.</p>'}</div><footer class="scr-foot"><button class="btn" id="sl-reset" ${S.project.subsOrig && S.project.subsOrig.length ? '' : 'disabled'}>Zurücksetzen</button><button class="btn primary" id="sl-ok">Übernehmen</button></footer>`;
     root.querySelector('#sl-back').onclick = () => { root.hidden = true; };
+    root.querySelector('#sl-ok').onclick = () => { root.hidden = true; };
+    root.querySelector('#sl-reset').onclick = async () => {
+      if (!(await confirmBox('Alle Untertitel gehen auf den Stand der automatischen Erzeugung zurück. Deine Änderungen an Text, Zeiten und gelöschte Untertitel sind dann weg. Mit „Rückgängig“ holst du sie zurück.', 'Zurücksetzen'))) return;
+      change(p => { p.subs = JSON.parse(JSON.stringify(p.subsOrig || [])); });
+      draw();
+    };
     root.querySelectorAll('.subrow').forEach(r => {
       const id = +r.dataset.id, s = () => find(S.project, 'sub', id);
       r.querySelector('[data-seek]').onclick = () => { S.pos = s().startMs; emit('seek'); };

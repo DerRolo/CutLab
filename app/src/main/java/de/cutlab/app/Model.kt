@@ -98,7 +98,8 @@ data class Project(
     val subs: List<Subtitle> = emptyList(),
     val subStyle: SubStyle = SubStyle(),
     val aspect: AspectPreset = AspectPreset.PORTRAIT,
-    val name: String = "Neues Projekt"
+    val name: String = "Neues Projekt",
+    val subsOrig: List<Subtitle> = emptyList()      // Untertitel so, wie sie automatisch erzeugt wurden (zum Zuruecksetzen)
 ) {
     /** Ende des letzten Elements (Video, Overlay, Bild, Text, Untertitel oder Ton). */
     val totalMs: Long get() {

@@ -79,11 +79,15 @@ object ProjectStore {
             JSONObject().put("id", it.id).put("uri", it.uri).put("name", it.name).put("src", it.srcDurMs)
                 .put("s", it.startMs).put("in", it.inMs).put("d", it.durMs).put("lane", it.lane).put("gain", it.gainDb.toDouble()).put("fin", it.fadeInMs).put("fout", it.fadeOutMs)
         })
-        put("subs", arr(p.subs) { s ->
-            JSONObject().put("id", s.id).put("s", s.startMs).put("e", s.endMs).put("text", s.text)
-                .put("words", arr(s.words) { JSONObject().put("t", it.text).put("s", it.startMs).put("e", it.endMs) })
-        })
+        put("subs", arr(p.subs) { subToJson(it) })
+        put("subsOrig", arr(p.subsOrig) { subToJson(it) })
     }
+
+    private fun subToJson(s: Subtitle): JSONObject = JSONObject().put("id", s.id).put("s", s.startMs).put("e", s.endMs).put("text", s.text)
+        .put("words", arr(s.words) { JSONObject().put("t", it.text).put("s", it.startMs).put("e", it.endMs) })
+
+    private fun subFromJson(s: JSONObject): Subtitle = Subtitle(s.getLong("id"), s.getLong("s"), s.getLong("e"), s.getString("text"),
+        list(s.optJSONArray("words")) { Word(it.getString("t"), it.getLong("s"), it.getLong("e")) })
 
     private fun <T> list(a: JSONArray?, f: (JSONObject) -> T): List<T> =
         if (a == null) emptyList() else (0 until a.length()).map { f(a.getJSONObject(it)) }
@@ -117,10 +121,8 @@ object ProjectStore {
             audios = list(j.optJSONArray("audios")) {
                 AudioItem(it.getLong("id"), it.getString("uri"), it.getString("name"), it.getLong("src"), it.getLong("s"), it.getLong("in"), it.getLong("d"), it.optInt("lane", 0), it.optDouble("gain", 0.0).toFloat(), it.optLong("fin", 0), it.optLong("fout", 0))
             },
-            subs = list(j.optJSONArray("subs")) { s ->
-                Subtitle(s.getLong("id"), s.getLong("s"), s.getLong("e"), s.getString("text"),
-                    list(s.optJSONArray("words")) { Word(it.getString("t"), it.getLong("s"), it.getLong("e")) })
-            },
+            subs = list(j.optJSONArray("subs")) { subFromJson(it) },
+            subsOrig = list(j.optJSONArray("subsOrig")) { subFromJson(it) },
             subStyle = if (st == null) SubStyle() else SubStyle(
                 SubKind.valueOf(st.getString("kind")), st.getDouble("size").toFloat(), st.getDouble("y").toFloat(),
                 st.getInt("color"), st.getInt("highlight"), st.optDouble("x", 0.5).toFloat(), st.optInt("outline", 0xFF000000.toInt()), st.optBoolean("hidePunct", false)

@@ -546,6 +546,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         p.copy(subs = p.subs.map { if (it.id == id) it.copy(text = text, words = evenWords(text, it.startMs, it.endMs)) else it })
     }
 
+    /** Untertitel auf den Stand der automatischen Erzeugung zuruecksetzen (Text, Zeiten, geloeschte kommen wieder). */
+    fun resetSubs() {
+        if (project.subsOrig.isEmpty()) return
+        snap()
+        set(project.copy(subs = project.subsOrig.map { it.copy() }))
+    }
+
     fun deleteSubById(id: Long) {
         snap()
         project = project.copy(subs = project.subs.filter { it.id != id })
@@ -944,7 +951,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 else {
                     snap()
                     val withIds = subs.map { it.copy(id = nid()) }
-                    set(project.copy(subs = withIds))
+                    set(project.copy(subs = withIds, subsOrig = withIds))
                     selection = Selection(Kind.SUB, withIds.first().id)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {

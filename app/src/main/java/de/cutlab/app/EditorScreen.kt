@@ -172,7 +172,6 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
             // + Media: legt Neues auf die erste freie Spur
             Box(Modifier.weight(1f)) {
                 Tool(Icons.Default.AddCircle, "+ Media") { menu = 1 }
-                InfoButton("+ Media", "Fügt Video, Bild, Text oder Musik an der Position der weißen Linie ein – auf der ersten Spur, wo Platz ist. Mehrere Videos hintereinander wählst du gleich zusammen aus.", Modifier.align(Alignment.TopEnd))
                 DropdownMenu(expanded = menu == 1, onDismissRequest = { menu = 0 }) {
                     MenuEntry(Icons.Default.Movie, "Video") { menu = 0; pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
                     MenuEntry(Icons.Default.Image, "Bild") { menu = 0; overlayMode = false; pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -183,7 +182,6 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
             // + Overlay: erzeugt sofort eine neue, hoehere Spur
             Box(Modifier.weight(1f)) {
                 Tool(Icons.Default.Layers, "+ Overlay") { menu = 2 }
-                InfoButton("+ Overlay", "Legt das Element sofort auf eine neue Spur über dem Hauptvideo, zum Beispiel ein kleines Video im Bild, ein Logo oder ein Text.", Modifier.align(Alignment.TopEnd))
                 DropdownMenu(expanded = menu == 2, onDismissRequest = { menu = 0 }) {
                     MenuEntry(Icons.Default.Movie, "Video") { menu = 0; pickOverlayVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
                     MenuEntry(Icons.Default.Image, "Bild") { menu = 0; overlayMode = true; pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -197,6 +195,8 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
                     if (vm.project.subs.isEmpty()) vm.message = "Noch keine Untertitel. Erzeuge sie zuerst über „Untertitel“." else vm.showSubList = true
                 }
             }
+            // ein einziges (i) fuer die ganze Leiste, ganz rechts
+            InfoButton("Werkzeuge", "+ Media: Fügt Video, Bild, Text oder Musik an der Position der weißen Linie ein, auf der ersten Spur, wo Platz ist. Mehrere Videos wählst du gleich zusammen aus.\n\n+ Overlay: Legt das Element sofort auf eine neue Spur über dem Hauptvideo, zum Beispiel ein kleines Video im Bild, ein Logo oder ein Text.\n\nUntertitel: Erzeugt sie automatisch aus der Sprache.\n\nUntertitel-Liste: Alle Untertitel zum Bearbeiten, mit Zurücksetzen auf den Stand der automatischen Erzeugung.", Modifier.align(Alignment.CenterVertically))
         }
     }
     }

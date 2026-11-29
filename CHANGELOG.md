@@ -2,6 +2,12 @@
 
 Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.
 
+## Update 15 (Android + Web)
+- **Neu: `AI_RULES.md`** mit den verbindlichen Arbeitsregeln für CutLab (Einheitlichkeit in Android und Web, Handy zuerst, ein (i) je Leiste, Prüfen und ehrlich berichten, nummerierte ZIP-Dateien). Gehört ins Repository, damit sie immer zur Hand ist
+- **Werkzeugleiste unten:** Nur noch ein (i) ganz rechts statt je eines bei + Media und + Overlay. Die Erklärung steht gesammelt darin (Android + Web)
+- **Untertitel-Liste:** Unten gibt es jetzt „Übernehmen“ und „Zurücksetzen“. Zurücksetzen holt Text, Zeiten und gelöschte Untertitel auf den Stand der automatischen Erzeugung zurück (mit Rückfrage, per Rückgängig umkehrbar). Bei alten Projekten ohne gemerkten Stand ist der Knopf ausgegraut (Android + Web)
+- Android ist nicht kompiliert, die Web-App ist getestet
+
 ## Update 14 (Web-App)
 - **Bildformat sichtbar:** Das Bild (9:16, 16:9, 1:1) ist in der Vorschau jetzt ein graues Feld mit Rand auf schwarzem Grund, dazu ein Etikett mit Format und Größe (z. B. 16:9 · 1280×720). Was im grauen Feld liegt, wird exportiert; leere Stellen sind im Export schwarz
 - **Video 1 und Overlay frei bearbeiten:** In der Vorschau auf das Bild tippen oder klicken, dann erscheint der weiße Rahmen. Bild ziehen = verschieben, Eckpunkte = größer/kleiner, Kantenpunkte = zuschneiden, grüner Kreis oben = drehen (rastet bei 0°/90°). Mit zwei Fingern größer/kleiner und drehen, am PC Mausrad = Größe

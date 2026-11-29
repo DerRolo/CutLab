@@ -29,6 +29,7 @@ fun SubtitleListScreen(vm: EditorViewModel) {
         if (subs.isEmpty()) {
             Text("Keine Untertitel mehr vorhanden.", color = Color.Gray, modifier = Modifier.padding(16.dp))
         }
+        var confirmReset by remember { mutableStateOf(false) }
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(12.dp),
@@ -47,5 +48,17 @@ fun SubtitleListScreen(vm: EditorViewModel) {
                 }
             }
         }
+        // Unten: Uebernehmen (zurueck) und auf den Original-Stand zuruecksetzen
+        Row(Modifier.fillMaxWidth().background(Color(0xFF181820)).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { confirmReset = true }, enabled = vm.project.subsOrig.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Zurücksetzen") }
+            Button(onClick = { vm.showSubList = false }, modifier = Modifier.weight(1f)) { Text("Übernehmen") }
+        }
+        if (confirmReset) AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Zurücksetzen?") },
+            text = { Text("Alle Untertitel gehen auf den Stand der automatischen Erzeugung zurück. Deine Änderungen an Text, Zeiten und gelöschte Untertitel sind dann weg. Mit „Rückgängig“ holst du sie zurück.") },
+            confirmButton = { TextButton(onClick = { confirmReset = false; vm.resetSubs() }) { Text("Zurücksetzen") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Abbrechen") } }
+        )
     }
 }

@@ -93,7 +93,10 @@
 
 ---
 
-## Web-App (iPhone, Desktop, jedes Gerät)
+## Web-App
+
+Tastenkürzel am PC (wie bei DaVinci Resolve): Leertaste = Abspielen, J/K/L, Pfeile = Bild/Sekunde, ↑↓ = Schnittpunkte, S = schneiden, Strg+Z = rückgängig, +/− = Zoom, [ ] = Spurhöhe. Die ganze Liste steht in der App im Menü unter „Steuerung & Tastenkürzel (PC)“. Zeitleiste: mit der Maus ziehen oder Mausrad.
+ (iPhone, Desktop, jedes Gerät)
 
 CutLab gibt es zusätzlich als **Web-App**, die genauso aussieht und sich genauso bedient wie die Android-App. Sie läuft im Browser, lässt sich über „Zum Startbildschirm hinzufügen“ (iPhone/iPad) bzw. „App installieren“ (Chrome, Edge, Android) wie eine App installieren und funktioniert danach auch offline.
 
@@ -134,3 +137,6 @@ Bei jedem Upload auf GitHub baut sich die App automatisch (GitHub Actions) und e
 - Mit Android Studio lässt sich der Ordner direkt öffnen
 
 Weitere Dokumente: [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md)
+
+## Regeln für die Entwicklung
+Die verbindlichen Arbeitsregeln (auch für KI-gestützte Arbeit) stehen in [AI_RULES.md](AI_RULES.md).
