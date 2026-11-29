@@ -59,6 +59,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var presets by mutableStateOf<List<SubPreset>>(emptyList()); private set
     var defaultPreset by mutableStateOf<String?>(null); private set
     var snapX by mutableStateOf<Float?>(null); private set
+    var inspOpen by mutableStateOf(false)                        // Seitenfenster mit Zahlenfeldern in der Vorschau
+    var rotSnap by mutableStateOf<Float?>(null); private set     // gerade eingerastete Drehung (fuer das Vibrieren)
     var snapY by mutableStateOf<Float?>(null); private set
     var dragging by mutableStateOf(false); private set
     var pz by mutableFloatStateOf(1f); private set       // Zoom der Vorschau (nur Ansicht, nicht Export)
@@ -494,7 +496,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (r < -180f) r += 360f
         val n = Math.round(r / 45f) * 45f
         val zone = if (Math.round(n / 45f) % 2 == 0) 7f else 4f      // 0/90/180 haften staerker (Huerde zum Loesen), 45 etwas weniger
-        return if (abs(n - r) < zone) n else r
+        val hit = abs(n - r) < zone
+        rotSnap = if (hit) n else null
+        return if (hit) n else r
     }
 
     fun transform(dx: Float, dy: Float, z: Float, dr: Float = 0f) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Update 23 (Web + Android; Android nicht kompiliert getestet)
+- **Seitenfenster „Eigenschaften“ richtig:** schmales Fenster (150 px) von rechts über die **volle Höhe der Vorschau**, nicht mehr als Leiste quer über das Bild. Der Knopf (Regler-Symbol) sitzt an seiner Kante, das Fenster lässt sich ein- und ausklappen. Inhalt in **Kategorien** zum Zuklappen: Transformieren (Zoom-Faktor, X, Y, Drehung) und Zuschneiden. Darunter Symbole für Zurücksetzen und Ansicht einpassen.
+- **Android hat jetzt dasselbe Seitenfenster** mit Zahlenfeldern (Wert antippen = eintippen) für Zoom, X, Y, Drehung und Zuschnitt, plus Einpassen/Füllen/90°/Zurücksetzen/Ansicht einpassen.
+- **Zuschneiden in der unteren Leiste (Web):** Zuschnitt-Symbol in der Basis-Leiste klappt vier Regler (links, rechts, oben, unten) auf, wie bei Android.
+- **Android:** kurzes Vibrieren, wenn die Drehung bei 0°/45°/90° einrastet.
+
 ## Update 22 (Web + Android; Android nicht kompiliert getestet)
 - **Eigenschaften-Leiste unter der Zeitleiste neu:** zwei Reiter **Basis** (Zoom-Faktor, Drehung, Position X/Y, Symbolleiste Einpassen / Füllen / 90° drehen / Zuschneiden / Zurücksetzen) und **Effekte** (Lautstärke, Ein-/Ausblenden, Übergang). Mit dem Pfeil rechts lässt sie sich **einklappen**, damit man das Bild frei schieben kann (Zustand bleibt gespeichert, Web).
 - **Alle Regler gleich:** Symbol links, Regler gleich lang, Wert rechts. Den Wert antippen und eintippen (jetzt auch Zoom, Drehung, X, Y, Zuschnitt, nicht nur dB). Regler zweimal antippen = Standardwert.

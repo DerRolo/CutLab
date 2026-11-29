@@ -17,7 +17,7 @@ const FADES = [[0, 'Aus'], [300, '0,3 s'], [600, '0,6 s'], [1000, '1 s'], [2000,
 const snap90 = (v, z = 5) => { const q = Math.round(v / 90) * 90; return Math.abs(v - q) < z ? q : v; };
 
 // ---- Panel-Zustand: Reiter und Einklappen ----
-let pTab = 'basis', pOpen = true, rowsReg = [];
+let pTab = 'basis', pOpen = true, cropOpen = false, rowsReg = [];
 try { pOpen = localStorage.getItem('cutlab-panel') !== '0'; } catch (e) {}
 const savePOpen = () => { try { localStorage.setItem('cutlab-panel', pOpen ? '1' : '0'); } catch (e) {} };
 
@@ -25,7 +25,7 @@ const savePOpen = () => { try { localStorage.setItem('cutlab-panel', pOpen ? '1'
 function nrow(o) {
   rowsReg.push(o);
   const i = rowsReg.length - 1, v = o.get();
-  const left = o.mute ? `<button class="ri vmute" data-nr-m="${i}" title="${o.title}">${ic(o.iconFor(v), 20)}</button>` : `<span class="ri" title="${o.title}">${ic(o.icon, 20)}</span>`;
+  const left = o.mute ? `<button class="ri vmute" data-nr-m="${i}" title="${o.title}">${ic(o.iconFor(v), 20)}</button>` : `<span class="ri" title="${o.title}">${o.iconText || ic(o.icon, 20)}</span>`;
   return `<div class="row nr" data-nr="${i}">${left}<input type="range" class="rng" min="${o.lo}" max="${o.hi}" step="${o.step}" value="${Math.min(o.hi, Math.max(o.lo, v))}" aria-label="${o.title}"><button class="val" data-nr-v="${i}" title="${o.title} eintippen">${o.fmt(v)}</button></div>`;
 }
 let beforeMute = 0;
@@ -74,7 +74,9 @@ function basisRows(kind, it) {
   h += nrow({ title: 'Position Y in Pixel', icon: 'swapv', lo: -H, hi: H, step: 1, min: -4 * H, max: 4 * H, def: 0, get: () => -((it.y ?? 0.5) - 0.5) * H, set: v => { it.y = 0.5 - v / H; }, fmt: v => Math.round(v) + ' px', edit: v => String(Math.round(v)), snap: v => (Math.abs(v) < 6 ? 0 : v) });
   if (isXform(kind)) {
     const cropped = (it.cl || 0) + (it.ct || 0) + (it.cr || 0) + (it.cb || 0) > 0;
-    h += `<div class="row icons">${icoBtn('fit', 'Einpassen (ganzes Bild sichtbar)', 'xfit')}${icoBtn('fill', 'Füllen (Fläche ausfüllen)', 'xfill')}${icoBtn('rot90', '90° drehen', 'xrot')}${icoBtn('reset', 'Zurücksetzen', 'xreset')}${cropped ? icoBtn('crop', 'Zuschnitt entfernen', 'xcrop') : ''}</div>`;
+    h += `<div class="row icons">${icoBtn('fit', 'Einpassen (ganzes Bild sichtbar)', 'xfit')}${icoBtn('fill', 'Füllen (Fläche ausfüllen)', 'xfill')}${icoBtn('rot90', '90° drehen', 'xrot')}${icoBtn('crop', 'Zuschneiden', 'xcropt', cropOpen || cropped)}${icoBtn('reset', 'Zurücksetzen', 'xreset')}</div>`;
+    if (cropOpen || cropped) for (const [k, ic2, t] of [['cl', '◀', 'links'], ['cr', '▶', 'rechts'], ['ct', '▲', 'oben'], ['cb', '▼', 'unten']])
+      h += nrow({ title: 'Zuschnitt ' + t + ' in %', iconText: ic2, lo: 0, hi: 0.9, step: 0.005, min: 0, max: 0.9, def: 0, unit: 100, get: () => it[k] || 0, set: v => { const o = { cl: 'cr', cr: 'cl', ct: 'cb', cb: 'ct' }[k]; it[k] = Math.min(v, 0.95 - (it[o] || 0)); }, fmt: v => Math.round(v * 100) + ' %', edit: v => String(Math.round(v * 1000) / 10) });
   }
   return h;
 }
@@ -91,7 +93,7 @@ function bindXform(el, kind, it) {
   });
   q('xrot', () => { it.rot = Math.round((((it.rot || 0) + 90 + 180) % 360 + 360) % 360 - 180); });
   q('xreset', () => { if (kind === 'clip') it.sc = 1; else it.scale = 0.5; it.x = 0.5; it.y = 0.5; it.rot = 0; it.cl = it.ct = it.cr = it.cb = 0; });
-  q('xcrop', () => { it.cl = it.ct = it.cr = it.cb = 0; });
+  const ct = el.querySelector('[data-act=xcropt]'); if (ct) ct.onclick = () => { cropOpen = !cropOpen; renderPanel(el, hooksRef); };
 }
 
 // ---- Effekte: Lautstärke, Ein-/Ausblenden (Ton und Bild getrennt), Übergang ----
@@ -129,7 +131,9 @@ function bindFx(el, kind, it, p) {
 const TAB_INFO = 'BASIS\nZoom-Faktor (1 = normale Größe), Drehung, Position X/Y. Den Wert rechts antippen und genau eintippen, einen Regler zweimal antippen setzt ihn zurück. Die Drehung rastet bei 0°, 90°, 180°. Die Symbole darunter: Einpassen, Füllen, 90° drehen, Zurücksetzen.\n\nEFFEKTE\nLautstärke in dB (Lautsprecher-Symbol = stumm), Ein- und Ausblenden für Ton und Bild getrennt, Übergang zum nächsten Clip. Die weißen Punkte am Element in der Zeitleiste ziehen geht auch.';
 const head = (title, tabs, infoTxt) => `<div class="phead">${tabs ? `<div class="ptabs">${[['basis', 'Basis'], ['fx', 'Effekte']].map(([k, l]) => `<button class="ptab${pTab === k ? ' on' : ''}" data-ptab="${k}">${l}</button>`).join('')}</div>` : `<div class="ptitle">${esc(title)}</div>`}<span class="pgrow"></span>${infoTxt ? infoBtn(title || 'Eigenschaften', infoTxt) : ''}<button class="pcol" data-pcol title="${pOpen ? 'Einklappen' : 'Ausklappen'}" aria-label="${pOpen ? 'Einklappen' : 'Ausklappen'}">${ic(pOpen ? 'expand' : 'collapse', 22)}</button></div>`;
 
+let hooksRef = null;
 export function renderPanel(el, hooks) {
+  hooksRef = hooks;
   const p = S.project;
   let h = '', bind = () => {};
   rowsReg = [];

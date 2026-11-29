@@ -371,8 +371,10 @@ private fun TopBar(vm: EditorViewModel, onMenu: () -> Unit, onRename: () -> Unit
 }
 
 @Composable
-private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, onEdit: (Selection) -> Unit) {
+private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, inspector: Boolean = true, onEdit: (Selection) -> Unit) {
     val p = vm.project
+    val hctx = LocalContext.current
+    LaunchedEffect(vm.rotSnap) { if (vm.rotSnap != null) Haptics.snap(hctx) }      // kurzes Vibrieren beim Einrasten der Drehung
     val onEditNow by rememberUpdatedState(onEdit)
     val penPainter = rememberVectorPainter(Icons.Default.Edit)
     val trashPainter = rememberVectorPainter(Icons.Default.Delete)
@@ -519,6 +521,13 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, onEdit: (Select
                 }
             }
         }
+        if (inspector && !p.isEmpty) {
+            if (vm.inspOpen) InspectorDrawer(vm, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(150.dp))
+            IconButton(
+                onClick = { vm.inspOpen = !vm.inspOpen },
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = if (vm.inspOpen) 154.dp else 4.dp, top = 4.dp).size(36.dp).background(if (vm.inspOpen) Accent else Color(0xAA000000), RoundedCornerShape(10.dp))
+            ) { Icon(Icons.Default.Tune, "Eigenschaften (Zoom, Position, Drehung, Zuschnitt)", tint = if (vm.inspOpen) Color.Black else Color.White, modifier = Modifier.size(20.dp)) }
+        }
     }
 }
 
@@ -662,6 +671,104 @@ private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPreset
     }
 }
 
+/** Einklappbares Seitenfenster rechts in der Vorschau: Zahlenfelder in Kategorien. Alles zum Eintippen (Wert antippen). */
+@Composable
+private fun InspectorDrawer(vm: EditorViewModel, modifier: Modifier) {
+    var tf by rememberSaveable { mutableStateOf(true) }
+    var cr by rememberSaveable { mutableStateOf(false) }
+    val p = vm.project
+    val sel = vm.selection
+    Column(modifier.background(Color(0xF01C1C26)).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 44.dp, bottom = 8.dp)) {
+        val k = sel?.kind
+        if (sel == null || !(k == Kind.CLIP || k == Kind.VIDEO || k == Kind.IMAGE)) {
+            Text("Eigenschaften", color = Color.White, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            Text("Wähle ein Video oder Bild aus (in der Zeitleiste oder durch Antippen in der Vorschau).", color = Color(0xFF9AA3AD), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            return@Column
+        }
+        val kind: Kind = sel.kind
+        val id = sel.id
+        val xf = vm.xfOf(kind, id) ?: return@Column
+        val size = (when (kind) { Kind.CLIP -> p.clips.find { it.id == id }?.sc; Kind.VIDEO -> p.videos.find { it.id == id }?.scale; else -> p.images.find { it.id == id }?.scale }) ?: 1f
+        val (px, py) = vm.posPx(kind, id)
+        val W = p.aspect.w.toFloat(); val H = p.aspect.h.toFloat()
+        val loc = java.util.Locale.US
+        Text(when (kind) { Kind.CLIP -> "Video"; Kind.VIDEO -> "Overlay-Video"; else -> "Bild" }, color = Color.White, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        CatHeader("Transformieren", tf) { tf = !tf }
+        if (tf) {
+            val hi = if (kind == Kind.CLIP) 8f else 4f
+            MiniField(Icons.Default.ZoomIn, null, "Zoom-Faktor (1 = normal)", size, { "%.2f ×".format(it) }, { String.format(loc, "%.2f", it) }, 0.05f, hi) {
+                when (kind) { Kind.CLIP -> vm.setClipSc(id, it); Kind.VIDEO -> vm.setVideoScale(id, it); else -> vm.setImageScale(id, it) }
+            }
+            MiniField(Icons.Default.SwapHoriz, null, "Position X in Pixel", px, { "%.0f px".format(it) }, { String.format(loc, "%.0f", it) }, -4 * W, 4 * W) { vm.setPosPx(kind, id, it, null) }
+            MiniField(Icons.Default.SwapVert, null, "Position Y in Pixel", py, { "%.0f px".format(it) }, { String.format(loc, "%.0f", it) }, -4 * H, 4 * H) { vm.setPosPx(kind, id, null, it) }
+            MiniField(Icons.Default.RotateRight, null, "Drehung in Grad", xf.rot, { "%.1f °".format(it) }, { String.format(loc, "%.1f", it) }, -360f, 360f) { v -> vm.setXf(kind, id) { it.copy(rot = v) } }
+        }
+        CatHeader("Zuschneiden", cr) { cr = !cr }
+        if (cr) {
+            val pct: (Float) -> String = { "%.1f %%".format(it * 100) }
+            val ed: (Float) -> String = { String.format(loc, "%.1f", it * 100) }
+            MiniField(null, "◀", "Zuschnitt links in %", xf.cl, pct, ed, 0f, 90f / 100f, pctInput = true) { v -> vm.setXf(kind, id) { it.copy(cl = v.coerceAtMost(0.9f - it.cr)) } }
+            MiniField(null, "▶", "Zuschnitt rechts in %", xf.cr, pct, ed, 0f, 90f / 100f, pctInput = true) { v -> vm.setXf(kind, id) { it.copy(cr = v.coerceAtMost(0.9f - it.cl)) } }
+            MiniField(null, "▲", "Zuschnitt oben in %", xf.ct, pct, ed, 0f, 90f / 100f, pctInput = true) { v -> vm.setXf(kind, id) { it.copy(ct = v.coerceAtMost(0.9f - it.cb)) } }
+            MiniField(null, "▼", "Zuschnitt unten in %", xf.cb, pct, ed, 0f, 90f / 100f, pctInput = true) { v -> vm.setXf(kind, id) { it.copy(cb = v.coerceAtMost(0.9f - it.ct)) } }
+        }
+        Row(Modifier.padding(top = 8.dp)) {
+            if (kind == Kind.CLIP) {
+                IconChip(Icons.Default.FitScreen, "Einpassen", w = 28.dp, gap = 4.dp) { vm.fitClip(id, 0) }
+                IconChip(Icons.Default.Fullscreen, "Füllen", w = 28.dp, gap = 4.dp) { vm.fitClip(id, 1) }
+            }
+            IconChip(Icons.Default.RotateRight, "90° drehen", w = 28.dp, gap = 4.dp) { vm.setXf(kind, id) { val r = it.rot + 90f; it.copy(rot = if (r > 180f) r - 360f else r) } }
+            IconChip(Icons.Default.RestartAlt, "Zurücksetzen", w = 28.dp, gap = 4.dp) { vm.resetXf(kind, id) }
+        }
+        Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.resetPreviewZoom() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.FitScreen, null, tint = Color(0xFFCFD2DA), modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+            Text("Ansicht einpassen", color = Color(0xFFCFD2DA), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun CatHeader(text: String, open: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (open) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp, null, tint = Color(0xFFCFD2DA), modifier = Modifier.size(18.dp))
+        Text(text, color = Color(0xFFCFD2DA), fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+/** Kompaktes Zahlenfeld fuers Seitenfenster: Symbol + Wert, Antippen = eintippen. pctInput: Eingabe in Prozent, gespeichert als Anteil. */
+@Composable
+private fun MiniField(
+    icon: ImageVector?, iconText: String?, desc: String, value: Float, show: (Float) -> String, edit: (Float) -> String,
+    minV: Float, maxV: Float, pctInput: Boolean = false, onChange: (Float) -> Unit
+) {
+    var dialog by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, desc, tint = Color(0xFFCFD2DA), modifier = Modifier.size(16.dp)) else Text(iconText ?: "", color = Color(0xFFCFD2DA), fontSize = 12.sp)
+        }
+        Box(
+            Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF101016)).border(1.dp, Color(0xFF3A3A48), RoundedCornerShape(6.dp))
+                .clickable { dialog = true }.padding(horizontal = 8.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) { Text(show(value), color = Color.White, fontSize = 12.sp, maxLines = 1) }
+    }
+    if (dialog) {
+        var txt by remember { mutableStateOf(edit(value)) }
+        AlertDialog(
+            onDismissRequest = { dialog = false },
+            title = { Text(desc) },
+            text = { OutlinedTextField(txt, { txt = it }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    txt.replace(',', '.').trim().toFloatOrNull()?.let { n -> onChange((if (pctInput) n / 100f else n).coerceIn(minV, maxV)) }
+                    dialog = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { dialog = false }) { Text("Abbrechen") } }
+        )
+    }
+}
+
 private fun snap90(v: Float, z: Float = 5f): Float { val q = Math.round(v / 90f) * 90f; return if (kotlin.math.abs(v - q) < z) q else v }
 
 /** Einheitliche Zeile: Symbol | Regler | Wert. Wert antippen = eintippen, Regler zweimal antippen = Standardwert. */
@@ -732,10 +839,10 @@ private fun NumRow(
 
 /** Kleiner Symbol-Knopf (statt Text-Chip). */
 @Composable
-private fun IconChip(icon: ImageVector, desc: String, selected: Boolean = false, onClick: () -> Unit) {
+private fun IconChip(icon: ImageVector, desc: String, selected: Boolean = false, w: androidx.compose.ui.unit.Dp = 48.dp, gap: androidx.compose.ui.unit.Dp = 8.dp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Box(
-        Modifier.padding(end = 8.dp).size(48.dp, 36.dp).clip(shape)
+        Modifier.padding(end = gap).size(w, 36.dp).clip(shape)
             .background(if (selected) Color(0xFF2F4F49) else Color.Transparent)
             .border(1.dp, if (selected) Color(0xFF4DD0B8) else Color(0xFF555566), shape)
             .clickable(onClick = onClick),
@@ -874,7 +981,7 @@ private fun FullscreenPreview(vm: EditorViewModel) {
         onDispose { c?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        PreviewArea(vm, Modifier.fillMaxSize()) { }
+        PreviewArea(vm, Modifier.fillMaxSize(), inspector = false) { }
         if (!vm.playing) Icon(Icons.Default.PlayArrow, null, tint = Color(0xAAFFFFFF), modifier = Modifier.align(Alignment.Center).size(72.dp))
         IconButton(onClick = { vm.fullscreen = false }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
             Icon(Icons.Default.FullscreenExit, "Vollbild beenden", tint = Color.White)

@@ -29,6 +29,8 @@ export function initInspector(host, btn, engine, onChange, onFitView) {
   }
 
   const ICON = { zoom: 'zoomin', x: 'swaph', y: 'swapv', rot: 'rotate' };
+  const cats = { tf: true, crop: false };
+  try { Object.assign(cats, JSON.parse(localStorage.getItem('cutlab-cats') || '{}')); } catch (e) {}
   let rows = [];
   function build() {
     const sel = S.sel, it = sel && selectedItem();
@@ -36,14 +38,17 @@ export function initInspector(host, btn, engine, onChange, onFitView) {
     if (!it) { host.innerHTML = '<h4>Eigenschaften</h4><div class="none">Wähle ein Element aus (in der Zeitleiste oder durch Antippen in der Vorschau).</div><button class="rs ico" data-view title="Ansicht einpassen">' + ic('fit', 18) + '</button>'; rows = []; return; }
     rows = rowsFor(sel.kind);
     const names = { clip: 'Video', video: 'Overlay-Video', image: 'Bild', text: 'Text', sub: 'Untertitel' };
-    let h = `<h4>${names[sel.kind] || 'Element'}</h4>`;
+    let h = `<h4>${names[sel.kind] || 'Element'}</h4>`, cur = null;
+    const closeCat = () => { if (cur) h += '</div></div>'; cur = null; };
     for (const r of rows) {
-      const cr = /^c[ltrb]$/.test(r.id);
-      if (r.sec) h += `<div class="sec crop">${r.sec}</div>`;
+      const cr = /^c[ltrb]$/.test(r.id), cat = cr ? 'crop' : 'tf';
+      if (cat !== cur) { closeCat(); cur = cat; const shut = cats[cat] === false; h += `<div class="cat${shut ? ' shut' : ''}" data-cat="${cat}"><button class="ch" data-cath="${cat}"><span class="car">▾</span> ${cat === 'crop' ? 'Zuschneiden' : 'Transformieren'}</button><div class="cb">`; }
       h += `<label class="ir${cr ? ' crop' : ''}"><span class="il" title="${r.l}">${ICON[r.id] ? ic(ICON[r.id], 16) : ''}${cr ? ({ cl: '⇤ ', cr: '⇥ ', ct: '⤒ ', cb: '⤓ ' }[r.id]) + r.l.replace('Zuschnitt ', '') : ''}</span><input type="number" inputmode="decimal" step="${r.d === 2 ? 0.01 : r.d ? 0.1 : 1}" data-r="${r.id}"><i>${r.u}</i></label>`;
     }
+    closeCat();
+    h += '<div class="cat" data-cat="act"><div class="cb acts">';
     if (isXform(sel.kind)) h += `<button class="rs ico" data-reset title="Zurücksetzen">${ic('reset', 18)}</button>`;
-    h += `<button class="rs ico" data-view title="Ansicht einpassen">${ic('fit', 18)}</button>`;
+    h += `<button class="rs ico" data-view title="Ansicht einpassen">${ic('fit', 18)}</button></div></div>`;
     host.innerHTML = h;
   }
 
@@ -67,6 +72,8 @@ export function initInspector(host, btn, engine, onChange, onFitView) {
     onChange && onChange();
   });
   host.addEventListener('click', e => {
+    const ch = e.target.closest('[data-cath]');
+    if (ch) { const k = ch.dataset.cath, box = ch.parentElement; box.classList.toggle('shut'); cats[k] = !box.classList.contains('shut'); try { localStorage.setItem('cutlab-cats', JSON.stringify(cats)); } catch (er) {} return; }
     if (e.target.closest('[data-view]')) { onFitView && onFitView(); return; }
     if (!e.target.closest('[data-reset]')) return;
     const it = selectedItem(); if (!it) return;
@@ -77,7 +84,7 @@ export function initInspector(host, btn, engine, onChange, onFitView) {
   host.addEventListener('wheel', e => e.stopPropagation());
 
   function setOpen(v) {
-    open = v; host.hidden = !v; btn.classList.toggle('on', v);
+    open = v; host.hidden = !v; btn.classList.toggle('on', v); host.parentElement.classList.toggle('insp-open', v);
     try { localStorage.setItem('cutlab-insp', v ? '1' : '0'); } catch (e) {}
     if (v) { key = '\u0000'; refresh(); }
   }
