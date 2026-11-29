@@ -54,7 +54,7 @@ export class Engine {
     m.peaksState = 'running';
     try {
       if (m.blob.size > 600e6) throw new Error('zu gross');
-      const ab = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(await m.blob.arrayBuffer());
+      const ab = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 8000).decodeAudioData(await m.blob.arrayBuffer());
       const chs = []; for (let c = 0; c < ab.numberOfChannels; c++) chs.push(ab.getChannelData(c));
       const B = 400, n = Math.ceil(ab.length / B), pk = new Float32Array(n);
       for (let i = 0; i < n; i++) {
@@ -78,7 +78,7 @@ export class Engine {
   async makeThumbs(m) {
     m.thumbsState = 'running';
     const v = document.createElement('video');
-    v.muted = true; v.preload = 'auto'; v.src = m.url;
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = m.url;
     await new Promise(r => { v.onloadeddata = r; v.onerror = r; });
     const n = Math.max(1, Math.min(40, Math.ceil(m.dur / 1000)));
     const cv = document.createElement('canvas');
@@ -130,7 +130,7 @@ export class Engine {
     if (e && e.mid !== item.mid) { e.el.pause(); this.els.delete(item.id); e = null; }
     if (!e) {
       const el = document.createElement(kind === 'audio' ? 'audio' : 'video');
-      el.playsInline = true; el.preload = 'auto'; el.src = m.url;
+      el.playsInline = true; el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', ''); el.preload = 'auto'; el.src = m.url;
       e = { el, node: null, gain: null, mid: item.mid };
       this.els.set(item.id, e);
       this.hook(e);

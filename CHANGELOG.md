@@ -2,6 +2,13 @@
 
 Jede Version heißt **1.N**, N zählt bei jedem Upload automatisch hoch. Die Nummer steht in der App unten im Menü und im GitHub-Release.
 
+## Update 12 (Web-App, Fehlerbehebung iPhone/iPad)
+- **Spulen während der Wiedergabe:** Wer die Zeitleiste anfasst und verschiebt, hält das Video an. Vorher schob der Abspieltakt die Position sofort zurück, das Video lief einfach weiter
+- **Untertitel:** Die Sprache steht jetzt standardmäßig auf der Sprache des Geräts (merkt sich deine letzte Wahl) statt auf „Automatisch"
+- **Untertitel:** Kann der Browser den Ton nicht lesen, kommt eine klare Fehlermeldung. Vorher wurde stiller Ton an die Spracherkennung gegeben, und die erfand englische Sätze
+- Auf iPhone/iPad ist standardmäßig das kleinere, schnellere Sprachmodell gewählt (das große ist dort oft zu speicherhungrig)
+- Safari: Videos starten nie im Vollbild; Texte werden beim langen Drücken nicht mehr markiert
+
 ## Update 8 (Android + Web)
 - **Tonspuren zeigen jetzt die Wellenform** (Lautstärke-Spitzen wie bei DaVinci): Zwei Sounds lassen sich so optisch genau übereinanderlegen. Kein Einrasten nötig
 - **Einblenden / Ausblenden** für Hauptclips und Tonelemente (Aus, 0,5, 1, 2 s): Bild kommt aus bzw. geht nach Schwarz, der Ton wird leiser bzw. lauter. In der Zeitleiste als dunkles Dreieck sichtbar, gilt in Vorschau und Export

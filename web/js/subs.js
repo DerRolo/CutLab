@@ -13,6 +13,12 @@ export const LANGS = [
   ['polish', 'Polnisch'], ['ukrainian', 'Ukrainisch'], ['arabic', 'Arabisch'], ['japanese', 'Japanisch'], ['chinese', 'Chinesisch']
 ];
 
+export const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export function defaultLang() {
+  try { const s = localStorage.getItem('cutlab-sublang'); if (s) return s; } catch (e) {}
+  const map = { de: 'german', en: 'english', fr: 'french', es: 'spanish', it: 'italian', tr: 'turkish', ru: 'russian', pt: 'portuguese', nl: 'dutch', pl: 'polish', uk: 'ukrainian', ar: 'arabic', ja: 'japanese', zh: 'chinese' };
+  return map[(navigator.language || 'de').slice(0, 2).toLowerCase()] || 'auto';
+}
 let asr = null, asrId = null;
 
 async function getAsr(model, onStatus) {
@@ -35,26 +41,45 @@ async function getAsr(model, onStatus) {
   return asr;
 }
 
+// Dekodiert eine Datei zu Mono-Float-Daten mit 16 kHz. Safari mag nicht jede Abtastrate -> zur Not mit 44,1 kHz dekodieren und selbst umrechnen.
+async function decode16k(blob) {
+  const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const buf = await blob.arrayBuffer();
+  let ab = null, rate = 16000;
+  try { ab = await new AC(1, 1, 16000).decodeAudioData(buf.slice(0)); }
+  catch (e) { rate = 44100; ab = await new AC(1, 1, 44100).decodeAudioData(buf.slice(0)); }
+  const n = ab.length, chs = []; for (let c = 0; c < ab.numberOfChannels; c++) chs.push(ab.getChannelData(c));
+  const mono = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = 0; for (const c of chs) v += c[i]; mono[i] = v / chs.length; }
+  if (rate === 16000) return mono;
+  const outLen = Math.floor(n * 16000 / rate), out = new Float32Array(outLen), r = rate / 16000;
+  for (let i = 0; i < outLen; i++) {                    // Mittelwert ueber das Quellfenster (einfaches Tiefpassfiltern)
+    const a = Math.floor(i * r), b = Math.min(n, Math.max(a + 1, Math.floor((i + 1) * r)));
+    let s = 0; for (let j = a; j < b; j++) s += mono[j];
+    out[i] = s / (b - a);
+  }
+  return out;
+}
+
 // Ton der ganzen Zeitleiste als 16-kHz-Mono-Daten
 async function timelineAudio(p, onStatus) {
   let total = 0;
   [...p.clips, ...p.videos].forEach(i => { total = Math.max(total, i.startMs + i.durMs); });
   const out = new Float32Array(Math.ceil(total * 16) + 16);
   const srcs = [...p.clips, ...p.videos.filter(v => !v.muted)];
-  let n = 0;
+  let n = 0, failed = 0;
   for (const it of srcs) {
     onStatus('Ton wird gelesen …', n++ / srcs.length);
     const m = S.engine.media.get(it.mid);
     if (!m) continue;
-    let ab;
-    try { ab = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await m.blob.arrayBuffer()); } catch (e) { continue; }
-    const chs = []; for (let c = 0; c < ab.numberOfChannels; c++) chs.push(ab.getChannelData(c));
-    const from = Math.floor(it.inMs * 16), len = Math.min(Math.floor(it.durMs * 16), ab.length - from), off = Math.floor(it.startMs * 16), g = dbToLin(it.gainDb || 0) || 1;
-    for (let i = 0; i < len; i++) {
-      let v = 0; for (const c of chs) v += c[from + i];
-      out[off + i] += (v / chs.length) * g;
-    }
+    let d;
+    try { d = await decode16k(m.blob); } catch (e) { failed++; continue; }
+    const from = Math.floor(it.inMs * 16), len = Math.min(Math.floor(it.durMs * 16), d.length - from), off = Math.floor(it.startMs * 16), g = dbToLin(it.gainDb || 0) || 1;
+    for (let i = 0; i < len; i++) out[off + i] += d[from + i] * g;
   }
+  let mx = 0; for (let i = 0; i < out.length; i += 7) { const v = Math.abs(out[i]); if (v > mx) mx = v; }
+  if (srcs.length && failed === srcs.length) throw new Error('Der Ton dieses Videos kann in diesem Browser nicht gelesen werden. Versuche es in Chrome am Computer oder mit einem anderen Videoformat (MP4/H.264).');
+  if (mx < 0.002) throw new Error('Im Video wurde kein Ton gefunden.');
   return out;
 }
 

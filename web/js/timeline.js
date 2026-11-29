@@ -143,6 +143,8 @@ export function initTimeline(root) {
     if (Math.abs(scroll.scrollLeft - lastSet) <= 1.5) return;
     lastSet = scroll.scrollLeft;
     S.pos = clamp(scroll.scrollLeft / ppm(), 0, total());
+    // Selbst spulen waehrend der Wiedergabe: anhalten (sonst schiebt der Abspieltakt die Position sofort wieder weg, vor allem auf iPhone/iPad)
+    if (S.playing) { S.playing = false; emit('pause'); }
     emit('seek');
   }, { passive: true });
 
