@@ -1,5 +1,10 @@
 # Changelog
 
+## Update 26 (Web + Android; Android nicht kompiliert getestet)
+- **Transportleiste:** Vollbild sitzt jetzt neben Play und Endlos (gehört zum Video). Rechts stehen die Knöpfe für die Zeitleiste und scrollen seitlich, wenn der Platz nicht reicht, nichts wird mehr abgeschnitten.
+- **Neu: „Ganze Zeitleiste einpassen“** (Symbol rechts neben Lupe +): zoomt so, dass alle Spuren komplett zu sehen sind (Web auch Umschalt+Z).
+- **Web: Schutz vor Versehen:** Die Zurück-Taste am Handy (und Tab schließen) fragt erst „Seite verlassen?“, Projekt ist ohnehin gespeichert.
+
 ## Update 25 (Web + Android; Android nicht kompiliert getestet)
 - **Ziehpunkte fürs Ein-/Ausblenden ändern Ton und Bild gemeinsam.** Danach kannst du im Reiter „Effekte“ eins von beiden einzeln nachstellen.
 - **Android hat die Ziehpunkte jetzt auch:** zwei weiße Kreise oben am ausgewählten Clip, Overlay oder Musikstück, direkt neben den Kürzen-Rändern. Ziehen blendet ein bzw. aus.

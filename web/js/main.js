@@ -1,5 +1,5 @@
 import { S, on, emit, snap, live, change, undo, select, selectedItem, split, deleteSelected, addVideos, addOverlayVideo, addImage, addAudio, addText, newProj, loadProject, loadPresets, saveNow, setSubs, renameProject, total } from './state.js';
-import { ASPECTS, fmtTime, clamp, find, evenWords, kindOfFile, xinv, xform, xbounds, isXform } from './model.js';
+import { ASPECTS, isEmpty, fmtTime, clamp, find, evenWords, kindOfFile, xinv, xform, xbounds, isXform } from './model.js';
 import { Engine } from './engine.js';
 import { initInspector } from './inspector.js';
 import { initTimeline } from './timeline.js';
@@ -26,6 +26,7 @@ $('#btnZoomOut').innerHTML = ic('zoomout');
 $('#btnInsp').innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>';
 $('#btnZoomIn').innerHTML = ic('zoomin');
 $('#btnRowH').innerHTML = ic('layers');
+$('#btnFitAll').innerHTML = ic('fit');
 $('#btnFs').innerHTML = ic('fullscreen');
 $('#btnFsExit').innerHTML = ic('fullscreen_exit', 24);
 $('#editbar').innerHTML = `<button class="tb" data-a="split">${ic('cut', 18)} Teilen</button><button class="tb" data-a="del">${ic('delete', 18)} Löschen</button><button class="tb" data-a="undo">${ic('undo', 18)} Rückgängig</button><button class="tb" data-a="desel">${ic('close', 18)} Abwählen</button>`;
@@ -311,6 +312,7 @@ $('#btnPlay').onclick = togglePlay;
 $('#btnLoop').onclick = () => { S.loop = !S.loop; chrome(); };
 $('#btnZoomOut').onclick = () => tl.setZoom(S.zoom * 0.75);
 $('#btnZoomIn').onclick = () => tl.setZoom(S.zoom * 1.33);
+$('#btnFitAll').onclick = () => tl.fitZoom();
 $('#btnRowH').onclick = () => tl.cycleRowH(0);
 $('#btnMag').innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 11v3a9 9 0 0 0 18 0v-3h-5v3a4 4 0 0 1-8 0v-3H3zm0-6h5v4H3V5zm13 0h5v4h-5V5z"/></svg>';
 function setMagnet(v) {
@@ -575,6 +577,17 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !S.exporting) { S.playing = false; engine.pauseAll(); chrome(); } });
 window.addEventListener('pagehide', () => saveNow());
+// Schutz vor versehentlichem Verlassen (Zurueck-Taste am Handy, Tab schliessen): erst nachfragen
+window.addEventListener('beforeunload', e => { if (S.project && !isEmpty(S.project)) { e.preventDefault(); e.returnValue = ''; } });
+try { history.pushState({ cutlab: 1 }, ''); } catch (e) {}
+let leaving = false;
+window.addEventListener('popstate', async () => {
+  if (leaving) return;
+  if (!S.project || isEmpty(S.project)) { leaving = true; history.back(); return; }
+  try { history.pushState({ cutlab: 1 }, ''); } catch (e) {}
+  const ok = await modal({ title: 'Seite verlassen?', icon: 'info', html: '<p>Du bist gerade im Editor. Dein Projekt ist automatisch gespeichert.</p>', buttons: [{ label: 'Hier bleiben', value: false, primary: true }, { label: 'Verlassen', value: true }] }).promise;
+  if (ok) { leaving = true; await saveNow(); history.go(-2); }
+});
 
 // ---------- Start ----------
 (async function start() {

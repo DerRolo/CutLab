@@ -24,8 +24,11 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--mut);pointer-events:none;gap:6px;padding:20px}
 #empty b{color:#fff;font-size:16px;font-weight:500}
 #pzBadge{position:absolute;top:6px;right:46px;background:#000a;border-radius:12px;padding:4px 10px;font-size:12px;z-index:3}
-#transport{display:flex;align-items:center;gap:0;padding:0 4px;min-height:44px}
-#transport .grow{flex:1}
+#transport{display:flex;align-items:center;gap:0;padding:0 4px;min-height:44px;overflow-x:auto;scrollbar-width:none}
+#transport::-webkit-scrollbar{display:none}
+#transport>*{flex:none}
+#transport .ib{width:38px}
+#transport>.grow{flex:1 0 0}
 #timeLbl{font-size:13px;margin:0 6px;white-space:nowrap}
 #aspectSel{background:#2c2c38;color:#fff;border:0;border-radius:8px;padding:6px 8px;font-size:12px;margin-right:2px}
 #editbar{display:flex;align-items:center;background:var(--bg4);padding:0 4px;overflow-x:auto;scrollbar-width:none}

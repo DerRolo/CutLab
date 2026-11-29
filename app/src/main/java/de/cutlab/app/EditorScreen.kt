@@ -545,34 +545,39 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, inspector: Bool
 @Composable
 private fun Transport(vm: EditorViewModel) {
     var aspectMenu by remember { mutableStateOf(false) }
+    val btn = Modifier.size(40.dp)
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { vm.togglePlay() }) {
+        IconButton(onClick = { vm.togglePlay() }, modifier = btn) {
             Icon(if (vm.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play", tint = Color.White)
         }
-        IconButton(onClick = { vm.loop = !vm.loop }) {
+        IconButton(onClick = { vm.loop = !vm.loop }, modifier = btn) {
             Icon(Icons.Default.Repeat, "Endlos-Wiedergabe", tint = if (vm.loop) Color(0xFF69F0AE) else Color.Gray)
         }
+        IconButton(onClick = { vm.select(null); vm.fullscreen = true }, modifier = btn) { Icon(Icons.Default.Fullscreen, "Vollbild", tint = Color.White) }
         TimeLabel(vm)
-        Spacer(Modifier.weight(1f))
-        Box {
-            AssistChip(onClick = { aspectMenu = true }, label = { Text(vm.project.aspect.label, fontSize = 11.sp) })
-            DropdownMenu(expanded = aspectMenu, onDismissRequest = { aspectMenu = false }) {
-                AspectPreset.values().forEach { a ->
-                    DropdownMenuItem(text = { Text(a.label) }, onClick = { vm.setAspect(a); aspectMenu = false })
+        // Rechte Knoepfe (gehoeren zur Zeitleiste): scrollen seitlich, falls der Platz nicht reicht (schmale Handys), nichts wird abgeschnitten
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                AssistChip(onClick = { aspectMenu = true }, label = { Text(vm.project.aspect.label, fontSize = 11.sp) }, modifier = Modifier.padding(horizontal = 2.dp))
+                DropdownMenu(expanded = aspectMenu, onDismissRequest = { aspectMenu = false }) {
+                    AspectPreset.values().forEach { a ->
+                        DropdownMenuItem(text = { Text(a.label) }, onClick = { vm.setAspect(a); aspectMenu = false })
+                    }
                 }
             }
+            IconButton(onClick = { vm.cycleRows() }, modifier = btn) { Icon(Icons.Default.UnfoldMore, "Spurhöhe", tint = Color.White) }
+            IconButton(onClick = { vm.magnet = !vm.magnet }, modifier = btn) { Icon(magnetIcon, "Magnet: Andocken an Anfänge und Enden", tint = if (vm.magnet) Color(0xFF69F0AE) else Color.Gray) }
+            IconButton(onClick = { vm.zoom = (vm.zoom * 0.75f).coerceAtLeast(2f) }, modifier = btn) { Icon(Icons.Default.ZoomOut, "Zoom -", tint = Color.White) }
+            IconButton(onClick = { vm.zoom = (vm.zoom * 1.33f).coerceAtMost(400f) }, modifier = btn) { Icon(Icons.Default.ZoomIn, "Zoom +", tint = Color.White) }
+            IconButton(onClick = { vm.zoom = ((screenW - 64f) / (vm.project.totalMs / 1000f).coerceAtLeast(1f)).coerceIn(2f, 400f) }, modifier = btn) { Icon(Icons.Default.FitScreen, "Ganze Zeitleiste einpassen", tint = Color.White) }
         }
-        IconButton(onClick = { vm.cycleRows() }) { Icon(Icons.Default.UnfoldMore, "Spurhöhe", tint = Color.White) }
-        IconButton(onClick = { vm.magnet = !vm.magnet }) { Icon(magnetIcon, "Magnet: Andocken an Anfänge und Enden", tint = if (vm.magnet) Color(0xFF69F0AE) else Color.Gray) }
-        IconButton(onClick = { vm.zoom = (vm.zoom * 0.75f).coerceAtLeast(2f) }) { Icon(Icons.Default.ZoomOut, "Zoom -", tint = Color.White) }
-        IconButton(onClick = { vm.zoom = (vm.zoom * 1.33f).coerceAtMost(400f) }) { Icon(Icons.Default.ZoomIn, "Zoom +", tint = Color.White) }
-        IconButton(onClick = { vm.select(null); vm.fullscreen = true }) { Icon(Icons.Default.Fullscreen, "Vollbild", tint = Color.White) }
     }
 }
 
 @Composable
 private fun TimeLabel(vm: EditorViewModel) {
-    Text("${fmtTime(vm.posMs)} / ${fmtTime(vm.project.totalMs)}", color = Color.White, fontSize = 13.sp)
+    Text("${fmtTime(vm.posMs)} / ${fmtTime(vm.project.totalMs)}", color = Color.White, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 private val outlinePalette = listOf(0xFF000000, 0xFFFFFFFF, 0xFF1F2A44, 0x00000000).map { it.toInt() }
