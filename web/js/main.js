@@ -76,13 +76,14 @@ on(what => {
 // ---------- Vorschau: Groesse ----------
 function fit() {
   const a = ASPECTS[S.project.aspect];
-  engine.size(a.w, a.h);
+  const sc = S.exportScale || 1;
+  engine.size(Math.round(a.w * sc), Math.round(a.h * sc));
   const box = $('#preview').getBoundingClientRect();
   const s = Math.min(box.width / a.w, box.height / a.h);
   $('#cv').style.width = Math.floor(a.w * s) + 'px';
   $('#cv').style.height = Math.floor(a.h * s) + 'px';
   const ex = Math.round(a.w * 0.35), ey = Math.round(a.h * 0.35);
-  engine.setExt(ex, ey);
+  engine.setExt(Math.round(ex * sc), Math.round(ey * sc));
   const cx = $('#cvx'), cw = Math.floor(a.w * s), chh = Math.floor(a.h * s);
   cx.style.width = Math.round(cw * (a.w + 2 * ex) / a.w) + 'px'; cx.style.height = Math.round(chh * (a.h + 2 * ey) / a.h) + 'px';
   cx.style.left = -Math.round(cw * ex / a.w) + 'px'; cx.style.top = -Math.round(chh * ey / a.h) + 'px';
@@ -452,6 +453,14 @@ function busyDialog(title, cancellable = true) {
     isCancelled: () => cancelled, close: () => m.close()
   };
 }
+const warnOn = () => { try { return localStorage.getItem('cutlab-warn') !== '0'; } catch (e) { return true; } };
+async function warnGate(msg) {
+  if (!warnOn()) return true;
+  const r = await modal({ html: `<p>${esc(msg)}</p><label class="radio"><input type="checkbox" id="noWarn"><span>Nicht mehr fragen<small>Kannst du im Menü wieder einschalten.</small></span></label>`,
+    buttons: [{ label: 'Abbrechen', value: false }, { label: 'Trotzdem versuchen', value: bg => (bg.querySelector('#noWarn').checked ? 'never' : true), primary: true }] }).promise;
+  if (r === 'never') { try { localStorage.setItem('cutlab-warn', '0'); } catch (e) {} }
+  return !!r;
+}
 function subsDialog() {
   let model = isMobile ? 'base' : turboOk() ? 'turbo' : 'small';
   const m = modal({
@@ -464,7 +473,7 @@ function subsDialog() {
   });
   m.promise.then(async v => {
     if (!v) return;
-    if (MODELS[v.model].gpu && !turboOk() && !(await confirmBox('Dieses Modell ist für dieses Gerät sehr groß. Der Browser kann dabei abstürzen. Dein Projekt ist gespeichert. Trotzdem versuchen?', 'Trotzdem versuchen'))) return;
+    if (MODELS[v.model].gpu && !turboOk() && !(await warnGate('Dieses Modell ist für dieses Gerät sehr groß. Der Browser kann dabei abstürzen. Dein Projekt ist gespeichert.'))) return;
     const b = busyDialog('Untertitel wird erzeugt');
     b.set('Wird vorbereitet …', -1);
     try {
@@ -486,15 +495,32 @@ function subsDialog() {
 $('#btnExport').onclick = async () => {
   if (total() <= 0) { alertBox('Das Projekt ist leer.'); return; }
   engine.unlock(); select(null);
+  S.exportScale = 1;
+  {
+    const a = ASPECTS[S.project.aspect];
+    const q = await modal({
+      title: 'Export',
+      html: `<div class="hint">Auflösung ${infoBtn('Auflösung', 'Das Video wird in Echtzeit aufgenommen. Höhere Auflösung sieht schärfer aus, braucht aber mehr Leistung. Wenn es ruckelt, nimm die kleinere.')}</div>` +
+        `<label class="radio"><input type="radio" name="res" value="1" checked><span>Standard · ${a.w}×${a.h}<small>Läuft auf jedem Gerät flüssig</small></span></label>` +
+        `<label class="radio"><input type="radio" name="res" value="1.5"><span>Hoch · ${Math.round(a.w * 1.5)}×${Math.round(a.h * 1.5)}<small>Schärfer, braucht einen starken Computer</small></span></label>`,
+      buttons: [{ label: 'Abbrechen', value: null }, { label: 'Exportieren', value: bg => +bg.querySelector('input[name=res]:checked').value, primary: true }]
+    }).promise;
+    if (!q) return;
+    if (q > 1 && (isMobile || (navigator.deviceMemory && navigator.deviceMemory < 8)) && !(await warnGate('Die hohe Auflösung ist für Handys und schwächere Geräte sehr anspruchsvoll. Das Video kann ruckeln oder die Seite kann abstürzen.'))) return;
+    S.exportScale = q;
+    fit(); await new Promise(r => setTimeout(r, 100));
+  }
   const b = busyDialog('Exportiere Video …');
   b.set('Das Video wird in Echtzeit aufgenommen. Bitte diese Seite offen und im Vordergrund lassen.', 0);
   try {
     const res = await exportVideo({ onProgress: f => b.set('Das Video wird in Echtzeit aufgenommen. Bitte diese Seite offen und im Vordergrund lassen.\n' + Math.round(f * 100) + ' %', f), isCancelled: b.isCancelled });
     b.close();
+    S.exportScale = 1; fit();
     if (!res) return;
     const how = await saveFile(res);
     if (how !== 'abgebrochen') alertBox(how === 'geteilt' ? 'Fertig! Speichere das Video über das Menü in deine Galerie oder Dateien.' : 'Fertig! Das Video wurde in deinen Downloads gespeichert.');
   } catch (e) { b.close(); S.exporting = false; S.playing = false; engine.setSpeaker(true); alertBox('Export fehlgeschlagen: ' + (e.message || e)); }
+  S.exportScale = 1; fit();
   chrome();
 };
 
@@ -507,6 +533,7 @@ function drawerHtml() {
   <button class="di" data-d="rename">${ic('edit')} Projekt umbenennen</button>
   <button class="di" data-d="help">${ic('info')} So funktioniert's</button>
   <button class="di" data-d="keys">${ic('list')} Steuerung &amp; Tastenkürzel (PC)</button>
+  <label class="di" style="gap:8px"><input type="checkbox" id="warnChk" ${warnOn() ? 'checked' : ''}> Warnhinweise anzeigen</label>
   <span class="sp"></span>
   <div class="vcard"><div class="vh"><b>Version ${esc(VERSION)}</b>${infoBtn('Updates', 'Die Web-App prüft beim Start, ob es eine neuere Version gibt. Mit „Neu laden“ holt sie das Update, deine Projekte bleiben erhalten (sie liegen in diesem Browser).\n\nTipp: Über „Zum Startbildschirm hinzufügen“ bzw. „App installieren“ im Browser-Menü wird CutLab wie eine App installiert.')}</div>
   <small>Web-App${window.matchMedia('(display-mode: standalone)').matches ? ' (installiert)' : ' (im Browser)'}</small>
@@ -528,7 +555,7 @@ drawer.addEventListener('click', async e => {
   else if (d === 'apply') applyUpdate();
   else { closeDrawer(); if (d === 'projects') openProjects($('#scrProjects'), hooks); else if (d === 'new') newProj(); else if (d === 'rename') renameDialog(); else if (d === 'help') infoDialog('So funktioniert CutLab', HELP); else if (d === 'keys') infoDialog('Steuerung am PC', shortcutText()); }
 });
-drawer.addEventListener('change', e => { if (e.target.id === 'autoUpd') { try { localStorage.setItem('cutlab-autoupd', e.target.checked ? '1' : '0'); } catch (x) {} } });
+drawer.addEventListener('change', e => { if (e.target.id === 'warnChk') { try { localStorage.setItem('cutlab-warn', e.target.checked ? '1' : '0'); } catch (x) {} } if (e.target.id === 'autoUpd') { try { localStorage.setItem('cutlab-autoupd', e.target.checked ? '1' : '0'); } catch (x) {} } });
 async function renameDialog() { const n = await promptBox('Projektname', S.project.name); if (n && n.trim()) renameProject(S.project.id, n.trim()); }
 $('#nameBox').onclick = renameDialog;
 let snoozed = false;

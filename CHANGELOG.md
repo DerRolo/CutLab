@@ -1,6 +1,8 @@
 # Changelog
 
 ## Update 30 (Web)
+- **Einheitliche Warnhinweise:** „Hohe Auflösung“ (am Handy / schwachen Geräten) und „Beste Qualität“ (Sprachmodell) zeigen einen kurzen Hinweis mit „Trotzdem versuchen“. Mit „Nicht mehr fragen“ kommen die Hinweise nicht mehr. Wieder einschalten: Menü → „Warnhinweise anzeigen“.
+- **Export-Auflösung wählbar:** Standard (720p-Klasse) oder Hoch (1,5-fach, z. B. 1080×1920).
 - Exportierte Datei heißt jetzt „Projektname_CutLab.mp4“ statt mit Datum und Uhrzeit. Das Datum steht ohnehin im Dateisystem (Änderungsdatum).
 
 ## Update 29 (Web)
