@@ -60,8 +60,6 @@ data class TItem(
 
 private data class RowSpec(val kind: Kind, val lane: Int, val label: String, val color: Color)
 
-private val ROW = 30.dp          // Hoehe eines Elements
-private val STRIDE = 32.dp       // Abstand von Spur zu Spur
 private val RULER = 20.dp        // Zeitleiste oben
 private val LABEL_W = 58.dp      // Spurnamen links
 private const val MAX_LANE = 5
@@ -117,6 +115,8 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
     val items = remember(p) { buildItems(p) }
     val rowIndex = remember(rows) { rows.withIndex().associate { (it.value.kind to it.value.lane) to it.index } }
 
+    val rowH = vm.rowDp.dp                          // Spurhoehe (klein/mittel/gross)
+    val stride = rowH + 2.dp
     val userUntil = remember { LongArray(1) }     // bis wann der Nutzer selbst scrollt (Mitlaufen pausiert)
 
     BoxWithConstraints(modifier.background(Color(0xFF1C1C26)).drawBehind { drawLine(Color(0xFF5A5A6C), Offset(0f, 1f), Offset(size.width, 1f), 3f) }) {
@@ -126,7 +126,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
         val halfPx = with(density) { half.toPx() }
         val contentW = half + (p.totalMs * dpPerMs).dp + viewW * 0.7f
         ScrollSync(vm, scroll, pxPerMs, halfPx, viewPx, userUntil)
-        val contentH = RULER + STRIDE * rows.size
+        val contentH = RULER + stride * rows.size
 
         Row(Modifier.fillMaxSize()) {
             // Spurnamen: scrollen nur senkrecht mit
@@ -135,7 +135,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
                 rows.forEach { r ->
                     val key = r.kind to r.lane
                     Box(
-                        Modifier.height(STRIDE).fillMaxWidth().padding(horizontal = 3.dp)
+                        Modifier.height(stride).fillMaxWidth().padding(horizontal = 3.dp)
                             .background(if (vm.trackSel == key) Color(0x40FFFFFF) else Color.Transparent, RoundedCornerShape(6.dp))
                             .pointerInput(key) { detectTapGestures(onLongPress = { menuKey = key }, onTap = { menuKey = null; vm.selectTrack(r.kind, r.lane) }) },
                         contentAlignment = Alignment.CenterStart
@@ -181,7 +181,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
                     Box(Modifier.width(contentW).height(contentH)) {
                         rows.forEachIndexed { i, _ ->
                             Box(
-                                Modifier.offset(y = RULER + STRIDE * i).fillMaxWidth().height(ROW)
+                                Modifier.offset(y = RULER + stride * i).fillMaxWidth().height(rowH)
                                     .background(Color(0x26FFFFFF))
                                     .pointerInput(Unit) { detectTapGestures { vm.select(null) } }
                             )
@@ -192,8 +192,8 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier = Modifier, onEdit: (Select
                             if (ri != null) {
                                 key(item.id) {
                                     ItemBox(
-                                        item, rows[ri].color, half, dpPerMs, pxPerMs, RULER + STRIDE * ri,
-                                        sel?.kind == item.kind && sel.id == item.id, vm, scroll, viewPx
+                                        item, rows[ri].color, half, dpPerMs, pxPerMs, RULER + stride * ri,
+                                        sel?.kind == item.kind && sel.id == item.id, vm, scroll, viewPx, rowH, stride
                                     )
                                 }
                             }
@@ -336,19 +336,19 @@ private fun Ruler(totalMs: Long, dpPerSec: Float, pxPerMs: Float, h0: Float, scr
 @Composable
 private fun ItemBox(
     item: TItem, color: Color, half: Dp, dpPerMs: Float, pxPerMs: Float, rowY: Dp, sel: Boolean,
-    vm: EditorViewModel, scroll: ScrollState, viewPx: Float
+    vm: EditorViewModel, scroll: ScrollState, viewPx: Float, rowH: Dp, stride: Dp
 ) {
     val shape = RoundedCornerShape(6.dp)
     val px by rememberUpdatedState(pxPerMs)
     val itemNow by rememberUpdatedState(item)
-    val stridePx by rememberUpdatedState(with(LocalDensity.current) { STRIDE.toPx() })
+    val stridePx by rememberUpdatedState(with(LocalDensity.current) { stride.toPx() })
     val ctx = LocalContext.current
     Box(
         Modifier
             .zIndex(if (sel) 1f else 0f)
             .offset(x = half + (item.startMs * dpPerMs).dp, y = rowY)
             .width((item.durMs * dpPerMs).dp.coerceAtLeast(12.dp))
-            .height(ROW)
+            .height(rowH)
             .clip(shape)
             .background(color)
             .then(if (sel) Modifier.border(2.dp, Color.White, shape) else Modifier)

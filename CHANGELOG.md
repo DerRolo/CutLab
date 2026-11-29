@@ -1,5 +1,12 @@
 # Changelog
 
+## Update 18 (Android, nicht kompiliert getestet)
+- Hauptclip, Overlay-Video und Bild: verschieben, zoomen, **drehen** (zwei Finger, rastet bei 0/45/90 Grad), **zuschneiden** (Regler), Einpassen, Füllen, Zurücksetzen. Vorschau und Export sehen gleich aus (Export per Media3 Crop + Matrix).
+- Vorschau: grauer Rahmen mit Umrandung, Formatanzeige (z. B. 9:16 · 1080x1920), leere Flächen grau (Export schwarz).
+- Antippen von Text, Bild, Overlay oder Untertitel in der Vorschau wählt es aus; Antippen des Videos startet/stoppt wie bisher.
+- Spurhöhe klein/mittel/groß (Knopf neben der Lupe).
+- Projektdatei speichert Position, Größe, Drehung, Zuschnitt (alte Projekte laden unverändert).
+
 ## Update 17 (Android, nicht kompiliert getestet)
 - Zeitleiste wie im Web: 0 s ganz links, freier roter Abspielkopf mit Zeitfahne, Ziehen/Antippen im Lineal setzt die Position (Wiedergabe wartet solange), Ansicht folgt beim Abspielen, Zoom haelt den Kopf an seiner Stelle.
 - Lineal bleibt oben fest; Zeitleiste mit Kontrast und Trennlinie.

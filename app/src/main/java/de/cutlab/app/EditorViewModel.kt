@@ -427,8 +427,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             Kind.IMAGE -> p.images.find { it.id == s.id }?.let { rawX = it.x; rawY = it.y }
             Kind.VIDEO -> p.videos.find { it.id == s.id }?.let { rawX = it.x; rawY = it.y }
             Kind.SUB -> { rawX = p.subStyle.x; rawY = p.subStyle.y }
+            Kind.CLIP -> p.clips.find { it.id == s.id }?.let { rawX = it.x; rawY = it.y }
             else -> {}
         }
+        rawRot = when (s.kind) {
+            Kind.CLIP -> p.clips.find { it.id == s.id }?.xf?.rot
+            Kind.VIDEO -> p.videos.find { it.id == s.id }?.xf?.rot
+            Kind.IMAGE -> p.images.find { it.id == s.id }?.xf?.rot
+            else -> null
+        } ?: 0f
         dragging = true
     }
 
@@ -440,8 +447,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Verschieben/Skalieren eines Overlays; rastet sanft an den Hilfslinien ein, laesst sich aber weiterziehen. */
-    fun transform(dx: Float, dy: Float, z: Float) {
+    private var rawRot = 0f
+
+    /** Drehung mit sanftem Einrasten bei 0/45/90 ... Grad; liefert -180..180. */
+    private fun rotStep(dr: Float): Float {
+        rawRot += dr
+        var r = rawRot % 360f
+        if (r > 180f) r -= 360f
+        if (r < -180f) r += 360f
+        val n = Math.round(r / 45f) * 45f
+        return if (abs(n - r) < 4f) n else r
+    }
+
+    fun transform(dx: Float, dy: Float, z: Float, dr: Float = 0f) {
         val s = selection ?: return
+        val rot = rotStep(dr)
         rawX = (rawX + dx).coerceIn(0f, 1f)
         rawY = (rawY + dy).coerceIn(0f, 1f)
         val (sx, gx) = snapTo(rawX, GUIDES_X)
@@ -454,10 +474,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     if (it.id == s.id) it.copy(x = sx, y = sy, size = (it.size * z).coerceIn(0.02f, 0.25f)) else it
                 })
                 Kind.IMAGE -> p.copy(images = p.images.map {
-                    if (it.id == s.id) it.copy(x = sx, y = sy, scale = (it.scale * z).coerceIn(0.05f, 1.5f)) else it
+                    if (it.id == s.id) it.copy(x = sx, y = sy, scale = (it.scale * z).coerceIn(0.05f, 1.5f), xf = it.xf.copy(rot = rot)) else it
                 })
                 Kind.VIDEO -> p.copy(videos = p.videos.map {
-                    if (it.id == s.id) it.copy(x = sx, y = sy, scale = (it.scale * z).coerceIn(0.1f, 1.5f)) else it
+                    if (it.id == s.id) it.copy(x = sx, y = sy, scale = (it.scale * z).coerceIn(0.1f, 1.5f), xf = it.xf.copy(rot = rot)) else it
+                })
+                Kind.CLIP -> p.copy(clips = p.clips.map {
+                    if (it.id == s.id) it.copy(x = sx, y = sy, sc = (it.sc * z).coerceIn(0.1f, 5f), xf = it.xf.copy(rot = rot)) else it
                 })
                 Kind.SUB -> p.copy(subStyle = p.subStyle.copy(x = sx, y = sy, size = (p.subStyle.size * z).coerceIn(0.025f, 0.15f)))
                 else -> p
@@ -504,6 +527,65 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setClipGain(id: Long, db: Float) = live { p -> p.copy(clips = p.clips.map { if (it.id == id) it.copy(gainDb = db) else it }) }
     fun setAudioGain(id: Long, db: Float) = live { p -> p.copy(audios = p.audios.map { if (it.id == id) it.copy(gainDb = db) else it }) }
     fun setVideoGain(id: Long, db: Float) = live { p -> p.copy(videos = p.videos.map { if (it.id == id) it.copy(gainDb = db) else it }) }
+    // ---------- Drehen / Zuschneiden / Einpassen (Hauptclip, Overlay-Video, Bild) ----------
+    fun clipAt(t: Long): Clip? = project.clips.firstOrNull { t >= it.startMs && t < it.startMs + it.durMs }
+
+    fun xfOf(k: Kind, id: Long): Xf? = when (k) {
+        Kind.CLIP -> project.clips.find { it.id == id }?.xf
+        Kind.VIDEO -> project.videos.find { it.id == id }?.xf
+        Kind.IMAGE -> project.images.find { it.id == id }?.xf
+        else -> null
+    }
+
+    fun setXf(k: Kind, id: Long, f: (Xf) -> Xf) = live { p ->
+        when (k) {
+            Kind.CLIP -> p.copy(clips = p.clips.map { if (it.id == id) it.copy(xf = f(it.xf)) else it })
+            Kind.VIDEO -> p.copy(videos = p.videos.map { if (it.id == id) it.copy(xf = f(it.xf)) else it })
+            Kind.IMAGE -> p.copy(images = p.images.map { if (it.id == id) it.copy(xf = f(it.xf)) else it })
+            else -> p
+        }
+    }
+
+    fun setClipSc(id: Long, v: Float) = live { p -> p.copy(clips = p.clips.map { if (it.id == id) it.copy(sc = v) else it }) }
+
+    /** mode: 0 = einpassen (Bild ganz sichtbar), 1 = fuellen (Flaeche ganz bedeckt), 2 = alles zuruecksetzen */
+    fun fitClip(id: Long, mode: Int) = live { p ->
+        p.copy(clips = p.clips.map {
+            if (it.id != id) it else {
+                val (fw, fh) = fitFrac(it.aspect, p.aspect.ratio)
+                val sc = if (mode == 1) maxOf(1f / fw, 1f / fh) else 1f
+                it.copy(x = 0.5f, y = 0.5f, sc = sc, xf = if (mode == 2) Xf() else it.xf)
+            }
+        })
+    }
+
+    fun resetXf(k: Kind, id: Long) {
+        if (k == Kind.CLIP) { fitClip(id, 2); return }
+        live { p ->
+            p.copy(
+                videos = p.videos.map { if (it.id == id && k == Kind.VIDEO) it.copy(xf = Xf(), x = 0.5f, y = 0.5f, scale = 0.5f) else it },
+                images = p.images.map { if (it.id == id && k == Kind.IMAGE) it.copy(xf = Xf(), x = 0.5f, y = 0.5f, scale = 0.4f) else it }
+            )
+        }
+    }
+
+    /** Oberstes Element (ausser Hauptclip) an dieser Stelle der Vorschau, damit Antippen es auswaehlt. */
+    fun hitAt(x: Float, y: Float): Selection? {
+        val t = posMs
+        val b = painter.bounds
+        fun inside(id: Long) = b[id]?.let { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom } == true
+        val p = project
+        p.subs.firstOrNull { t >= it.startMs && t < it.endMs && inside(it.id) }?.let { return Selection(Kind.SUB, it.id) }
+        p.texts.filter { t >= it.startMs && t < it.startMs + it.durMs }.sortedByDescending { it.lane }.firstOrNull { inside(it.id) }?.let { return Selection(Kind.TEXT, it.id) }
+        p.images.filter { t >= it.startMs && t < it.startMs + it.durMs }.sortedByDescending { it.lane }.firstOrNull { inside(it.id) }?.let { return Selection(Kind.IMAGE, it.id) }
+        p.videos.filter { t >= it.startMs && t < it.startMs + it.durMs }.sortedByDescending { it.track }.firstOrNull { inside(it.id) }?.let { return Selection(Kind.VIDEO, it.id) }
+        return null
+    }
+
+    var rowLevel by mutableIntStateOf(0)                       // Spurhoehe: 0 klein, 1 mittel, 2 gross
+    val rowDp: Int get() = intArrayOf(30, 46, 70)[rowLevel.coerceIn(0, 2)]
+    fun cycleRows() { rowLevel = (rowLevel + 1) % 3 }
+
     fun setVideoScale(id: Long, v: Float) = live { p -> p.copy(videos = p.videos.map { if (it.id == id) it.copy(scale = v) else it }) }
     fun setVideoMuted(id: Long, m: Boolean) { snap(); project = project.copy(videos = project.videos.map { if (it.id == id) it.copy(muted = m) else it }) }
     fun setFade(k: Kind, id: Long, fin: Long, fout: Long) {

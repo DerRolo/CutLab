@@ -5,6 +5,15 @@ import android.graphics.Color
 enum class Kind { CLIP, SUB, TEXT, IMAGE, AUDIO, VIDEO }
 data class Selection(val kind: Kind, val id: Long)
 
+/** Drehung (Grad) und Zuschnitt (Anteil der jeweiligen Bildkante, 0..0.9). Gilt fuer Hauptclip, Overlay-Video und Bild. */
+data class Xf(val rot: Float = 0f, val cl: Float = 0f, val ct: Float = 0f, val cr: Float = 0f, val cb: Float = 0f) {
+    val hasCrop: Boolean get() = cl != 0f || ct != 0f || cr != 0f || cb != 0f
+    val isId: Boolean get() = rot == 0f && !hasCrop
+}
+
+/** Bild mit Seitenverhaeltnis a in eine Flaeche mit Seitenverhaeltnis ac eingepasst: (Breite, Hoehe) als Anteil der Flaeche. */
+fun fitFrac(a: Float, ac: Float): Pair<Float, Float> = if (a > ac) 1f to ac / a else a / ac to 1f
+
 /** Hauptspur: Videoclips hintereinander. */
 data class Clip(
     val id: Long, val uri: String, val srcDurMs: Long, val inMs: Long, val outMs: Long,
@@ -13,7 +22,10 @@ data class Clip(
     val hasAudio: Boolean = true,
     val gainDb: Float = 0f,                // Lautstaerke in Dezibel
     val fadeInMs: Long = 0,                // Einblenden (Bild aus Schwarz + Ton)
-    val fadeOutMs: Long = 0                // Ausblenden (Bild nach Schwarz + Ton)
+    val fadeOutMs: Long = 0,               // Ausblenden (Bild nach Schwarz + Ton)
+    val x: Float = 0.5f, val y: Float = 0.5f,   // Mitte des ganzen Bildes (Anteil der Bildflaeche)
+    val sc: Float = 1f,                    // 1 = einpassen
+    val xf: Xf = Xf()
 ) {
     val durMs: Long get() = outMs - inMs
 }
@@ -31,7 +43,8 @@ data class ImageItem(
     val id: Long, val uri: String, val startMs: Long, val durMs: Long,
     val x: Float = 0.5f, val y: Float = 0.5f,
     val scale: Float = 0.4f,          // Breite als Anteil der Bildbreite
-    val lane: Int = 0
+    val lane: Int = 0,
+    val xf: Xf = Xf()
 )
 
 /** Zusaetzliches Video auf einer Overlay-Spur (Bild-in-Bild, Ueberblenden). */
@@ -44,7 +57,8 @@ data class VideoItem(
     val fadeMs: Long = 0,             // Ein-/Ausblenden
     val muted: Boolean = false,
     val hasAudio: Boolean = true,
-    val gainDb: Float = 0f
+    val gainDb: Float = 0f,
+    val xf: Xf = Xf()
 )
 
 data class AudioItem(

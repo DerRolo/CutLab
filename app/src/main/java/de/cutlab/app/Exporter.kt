@@ -19,6 +19,8 @@ import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.Crop
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.TextureOverlay
@@ -89,7 +91,7 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
             vItems.add(
                 EditedMediaItem.Builder(mi)
                     .setRemoveAudio(true)
-                    .setEffects(Effects(emptyList<AudioProcessor>(), listOf<Effect>(fit)))
+                    .setEffects(Effects(emptyList<AudioProcessor>(), clipVideoEffects(c, cw, ch)))
                     .build()
             )
             cursor = start + c.durMs
@@ -192,6 +194,42 @@ class Exporter(private val ctx: Context, private val images: ImageCache) {
                 handler.postDelayed(this, 300)
             }
         })
+    }
+
+    /**
+     * Bildeffekte eines Hauptclips: einpassen, ggf. zuschneiden, dann Groesse/Drehung/Position.
+     * Sieht aus wie die Vorschau: x/y = Mitte des ganzen Bildes, Zuschnitt blendet nur Kanten aus.
+     */
+    private fun clipVideoEffects(c: Clip, cw: Int, ch: Int): List<Effect> {
+        val fit = Presentation.createForWidthAndHeight(cw, ch, Presentation.LAYOUT_SCALE_TO_FIT)
+        val out = ArrayList<Effect>()
+        out.add(fit)
+        val ac = cw.toFloat() / ch
+        val m = android.graphics.Matrix()       // arbeitet in Bildkoordinaten -1..1, y nach oben
+        var changed = false
+        if (c.xf.hasCrop) {
+            val (fw, fh) = fitFrac(c.aspect, ac)
+            val l0 = (1f - fw) / 2f; val t0 = (1f - fh) / 2f
+            val x0 = l0 + c.xf.cl * fw; val x1 = l0 + fw - c.xf.cr * fw
+            val y0 = t0 + c.xf.ct * fh; val y1 = t0 + fh - c.xf.cb * fh
+            if (x1 - x0 > 0.02f && y1 - y0 > 0.02f) {
+                out.add(Crop(2f * x0 - 1f, 2f * x1 - 1f, 1f - 2f * y1, 1f - 2f * y0))
+                out.add(Presentation.createForWidthAndHeight(cw, ch, Presentation.LAYOUT_SCALE_TO_FIT))
+                val rw = (x1 - x0) * cw; val rh = (y1 - y0) * ch
+                val f = minOf(cw / rw, ch / rh)
+                m.postScale(1f / f, 1f / f)
+                m.postTranslate(2f * ((x0 + x1) / 2f) - 1f, 1f - 2f * ((y0 + y1) / 2f))
+                changed = true
+            }
+        }
+        if (c.sc != 1f || c.xf.rot != 0f || c.x != 0.5f || c.y != 0.5f) {
+            m.postScale(c.sc, c.sc)
+            if (c.xf.rot != 0f) { m.postScale(ac, 1f); m.postRotate(-c.xf.rot); m.postScale(1f / ac, 1f) }
+            m.postTranslate((c.x - 0.5f) * 2f, -(c.y - 0.5f) * 2f)
+            changed = true
+        }
+        if (changed) { val fixed = android.graphics.Matrix(m); out.add(MatrixTransformation { fixed }) }
+        return out
     }
 
     /** Lautstaerke in dB plus Ein-/Ausblenden als Audio-Effekte (0 dB und keine Blende = keine Aenderung). */

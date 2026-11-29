@@ -12,6 +12,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clipToBounds
@@ -392,11 +398,13 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, onEdit: (Select
         } else {
             val touchSlop = LocalViewConfiguration.current.touchSlop
             Box(
-                Modifier.aspectRatio(p.aspect.ratio).clipToBounds()
+                Modifier.aspectRatio(p.aspect.ratio).clipToBounds().background(Color(0xFF2B2B33)).border(1.dp, Color(0xFF6A6A7E))
                     .pointerInput(Unit) {
                         detectTapGestures { off ->
                             val sel = vm.selection
                             val r = sel?.let { vm.painter.bounds[it.id] }
+                            val x0 = (off.x - size.width / 2f - vm.pox) / vm.pz + size.width / 2f      // Tippposition in Vorschau-Koordinaten
+                            val y0 = (off.y - size.height / 2f - vm.poy) / vm.pz + size.height / 2f
                             if (sel != null && r != null) {
                                 // Tippposition in die (evtl. gezoomte) Vorschau umrechnen
                                 val cx = size.width / 2f
@@ -416,14 +424,15 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, onEdit: (Select
                                 val clsC = Offset(r.right.coerceIn(rad, w - rad), r.bottom.coerceIn(rad, h - rad))
                                 if (hypot(x - clsC.x, y - clsC.y) <= hit) { vm.select(null); return@detectTapGestures }
                             }
-                            vm.onPreviewTap()
+                            val hit = vm.hitAt(x0, y0)
+                            if (hit != null) vm.select(hit) else vm.onPreviewTap()
                         }
                     }
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
                             val k = vm.selection?.kind
-                            val overlay = k == Kind.TEXT || k == Kind.IMAGE || k == Kind.SUB || k == Kind.VIDEO
+                            val overlay = k == Kind.TEXT || k == Kind.IMAGE || k == Kind.SUB || k == Kind.VIDEO || k == Kind.CLIP
                             if (overlay) vm.beginTransform()
                             var moved = false
                             var acc = Offset.Zero
@@ -431,10 +440,11 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, onEdit: (Select
                                 val ev = awaitPointerEvent()
                                 val zoom = ev.calculateZoom()
                                 val pan = ev.calculatePan()
+                                val rot = ev.calculateRotation()
                                 acc += pan
                                 if (!moved && (acc.getDistance() > touchSlop || ev.changes.count { it.pressed } > 1)) moved = true
-                                if (moved && (zoom != 1f || pan != Offset.Zero)) {
-                                    if (overlay) vm.transform(pan.x / (size.width * vm.pz), pan.y / (size.height * vm.pz), zoom)
+                                if (moved && (zoom != 1f || pan != Offset.Zero || rot != 0f)) {
+                                    if (overlay) vm.transform(pan.x / (size.width * vm.pz), pan.y / (size.height * vm.pz), zoom, rot)
                                     else vm.zoomPreview(zoom, pan.x, pan.y, size.width.toFloat(), size.height.toFloat())
                                     ev.changes.forEach { if (it.positionChanged()) it.consume() }
                                 }
@@ -450,16 +460,34 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, onEdit: (Select
                 ) {
                     AndroidView(
                         factory = { c ->
-                            (LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView).apply { player = vm.engine.player }
+                            (LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView).apply { player = vm.engine.player; setShutterBackgroundColor(android.graphics.Color.TRANSPARENT) }
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            // Hauptclip: Groesse, Drehung, Position und Zuschnitt wie im Export
+                            val c = vm.clipAt(vm.posMs)
+                            if (c != null) {
+                                val w = size.width; val h = size.height
+                                scaleX = c.sc; scaleY = c.sc; rotationZ = c.xf.rot
+                                translationX = (c.x - 0.5f) * w; translationY = (c.y - 0.5f) * h
+                                if (c.xf.hasCrop) {
+                                    val (fw, fh) = fitFrac(c.aspect, w / h)
+                                    val l = w / 2f - fw * w / 2f; val t = h / 2f - fh * h / 2f
+                                    val rect = Rect(l + c.xf.cl * fw * w, t + c.xf.ct * fh * h, l + fw * w - c.xf.cr * fw * w, t + fh * h - c.xf.cb * fh * h)
+                                    clip = true; shape = RectShape(rect)
+                                } else { clip = false }
+                            }
+                        }
                     )
                     GapCover(vm)
                     OverlayVideos(vm)
                     Canvas(Modifier.fillMaxSize()) {
                         drawIntoCanvas { vm.painter.draw(it.nativeCanvas, size.width.toInt(), size.height.toInt(), vm.posMs, vm.project) }
                         val r = vm.selection?.let { vm.painter.bounds[it.id] }
-                        if (r != null) drawRect(Color.White, Offset(r.left, r.top), Size(r.width(), r.height()), style = Stroke(2.dp.toPx()))
+                        val q = vm.selection?.let { vm.painter.quads[it.id] }
+                        if (q != null) {
+                            val path = androidx.compose.ui.graphics.Path().apply { moveTo(q[0], q[1]); lineTo(q[2], q[3]); lineTo(q[4], q[5]); lineTo(q[6], q[7]); close() }
+                            drawPath(path, Color.White, style = Stroke(2.dp.toPx()))
+                        } else if (r != null) drawRect(Color.White, Offset(r.left, r.top), Size(r.width(), r.height()), style = Stroke(2.dp.toPx()))
                         val selNow = vm.selection
                         if (r != null && selNow != null && !vm.dragging) {
                             val rad = 14.dp.toPx()
@@ -487,6 +515,10 @@ private fun PreviewArea(vm: EditorViewModel, modifier: Modifier, onEdit: (Select
                         }
                     }
                 }
+                Text(
+                    "${p.aspect.label} · ${p.aspect.w}×${p.aspect.h}", color = Color(0xFFCCCCCC), fontSize = 10.sp,
+                    modifier = Modifier.align(Alignment.TopStart).padding(4.dp).background(Color(0x99000000), RoundedCornerShape(10.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+                )
                 if (vm.pz > 1.01f) {
                     Text(
                         "%.1fx  ✕".format(vm.pz), color = Color.White, fontSize = 12.sp,
@@ -520,10 +552,11 @@ private fun Transport(vm: EditorViewModel) {
                 }
             }
         }
+        IconButton(onClick = { vm.cycleRows() }) { Icon(Icons.Default.UnfoldMore, "Spurhöhe", tint = Color.White) }
         IconButton(onClick = { vm.zoom = (vm.zoom * 0.75f).coerceAtLeast(2f) }) { Icon(Icons.Default.ZoomOut, "Zoom -", tint = Color.White) }
         IconButton(onClick = { vm.zoom = (vm.zoom * 1.33f).coerceAtMost(400f) }) { Icon(Icons.Default.ZoomIn, "Zoom +", tint = Color.White) }
         IconButton(onClick = { vm.select(null); vm.fullscreen = true }) { Icon(Icons.Default.Fullscreen, "Vollbild", tint = Color.White) }
-        InfoButton("Wiedergabe", "Play/Pause startet die Vorschau. Das Wiederholen-Symbol (grün = an) spielt endlos.\nFormat: 9:16 hochkant, 16:9 quer oder 1:1 – gilt auch für den Export.\nLupe −/+ zoomt die Timeline.\nVollbild zeigt nur das Video; Antippen startet/stoppt.")
+        InfoButton("Wiedergabe", "Play/Pause startet die Vorschau. Das Wiederholen-Symbol (grün = an) spielt endlos.\nFormat: 9:16 hochkant, 16:9 quer oder 1:1 – gilt auch für den Export.\nPfeile hoch/runter: Spurhöhe klein, mittel, groß.\nLupe −/+ zoomt die Timeline.\nVollbild zeigt nur das Video; Antippen startet/stoppt.")
     }
 }
 
@@ -558,10 +591,12 @@ private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPreset
                     if (v.hasAudio) VolumeRow(v.gainDb) { vm.setVideoGain(v.id, it) } else Text("Dieses Video hat keinen Ton.", color = Color.Gray, fontSize = 11.sp)
                     Text("Größe (oder mit zwei Fingern in der Vorschau)", color = Color.Gray, fontSize = 11.sp)
                     Slider(v.scale, { vm.setVideoScale(v.id, it) }, valueRange = 0.1f..1.5f)
+                    XformRows(vm, Kind.VIDEO, v.id)
                 }
                 Kind.IMAGE -> p.images.find { it.id == sel.id }?.let { im ->
                     Text("Größe (oder mit zwei Fingern in der Vorschau)", color = Color.Gray, fontSize = 11.sp)
                     Slider(im.scale, { vm.setImageScale(im.id, it) }, valueRange = 0.05f..1.5f)
+                    XformRows(vm, Kind.IMAGE, im.id)
                 }
                 Kind.SUB -> {
                     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
@@ -602,6 +637,7 @@ private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPreset
                     }
                 }
                 Kind.CLIP -> p.clips.find { it.id == sel.id }?.let { c ->
+                    XformRows(vm, Kind.CLIP, c.id, c.sc)
                     if (c.hasAudio) VolumeRow(c.gainDb) { vm.setClipGain(c.id, it) } else Text("Dieser Clip hat keinen Ton.", color = Color.Gray, fontSize = 11.sp)
                     FadeRows(c.fadeInMs, c.fadeOutMs) { fi, fo -> vm.setFade(Kind.CLIP, c.id, fi, fo) }
                     TransitionRow(vm, c)
@@ -613,6 +649,40 @@ private fun SelectionPanel(vm: EditorViewModel, onEditText: () -> Unit, onPreset
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LabeledSlider(label: String, v: Float, range: ClosedFloatingPointRange<Float>, text: String, onChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.Gray, fontSize = 11.sp, modifier = Modifier.width(78.dp))
+        Slider(v, onChange, modifier = Modifier.weight(1f), valueRange = range)
+        Text(text, color = Color.White, fontSize = 11.sp, modifier = Modifier.width(46.dp), textAlign = TextAlign.End)
+    }
+}
+
+/** Drehen, Zuschneiden, Einpassen/Füllen für Hauptclip, Overlay-Video und Bild. Gestik in der Vorschau: ziehen, zwei Finger zoomen und drehen. */
+@Composable
+private fun XformRows(vm: EditorViewModel, k: Kind, id: Long, clipSc: Float = 1f) {
+    val xf = vm.xfOf(k, id) ?: return
+    var crop by remember(id) { mutableStateOf(xf.hasCrop) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        if (k == Kind.CLIP) {
+            FilterChip(selected = false, onClick = { vm.fitClip(id, 0) }, label = { Text("Einpassen", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+            FilterChip(selected = false, onClick = { vm.fitClip(id, 1) }, label = { Text("Füllen", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+        }
+        FilterChip(selected = false, onClick = { vm.setXf(k, id) { val r = it.rot + 90f; it.copy(rot = if (r > 180f) r - 360f else r) } }, label = { Text("Drehen 90°", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+        FilterChip(selected = crop || xf.hasCrop, onClick = { crop = !crop }, label = { Text("Zuschneiden", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+        FilterChip(selected = false, onClick = { vm.resetXf(k, id) }, label = { Text("Zurücksetzen", fontSize = 12.sp) }, modifier = Modifier.padding(end = 4.dp))
+        InfoButton("Bild bearbeiten", "In der Vorschau: mit einem Finger verschieben, mit zwei Fingern zoomen und drehen (rastet bei 0°, 45°, 90° ein).\nEinpassen: ganzes Bild sichtbar. Füllen: das Bild deckt die ganze Fläche.\nZuschneiden: schneidet die Kanten ab, der Rest bleibt an seinem Platz. Im Export ist alles genauso wie in der Vorschau.")
+    }
+    if (k == Kind.CLIP) LabeledSlider("Größe", clipSc, 0.1f..4f, "%.0f%%".format(clipSc * 100)) { vm.setClipSc(id, it) }
+    LabeledSlider("Drehung", xf.rot, -180f..180f, "%.0f°".format(xf.rot)) { v -> vm.setXf(k, id) { it.copy(rot = v) } }
+    if (crop) {
+        LabeledSlider("Links", xf.cl, 0f..0.9f, "%.0f%%".format(xf.cl * 100)) { v -> vm.setXf(k, id) { it.copy(cl = v.coerceAtMost(0.9f - it.cr)) } }
+        LabeledSlider("Rechts", xf.cr, 0f..0.9f, "%.0f%%".format(xf.cr * 100)) { v -> vm.setXf(k, id) { it.copy(cr = v.coerceAtMost(0.9f - it.cl)) } }
+        LabeledSlider("Oben", xf.ct, 0f..0.9f, "%.0f%%".format(xf.ct * 100)) { v -> vm.setXf(k, id) { it.copy(ct = v.coerceAtMost(0.9f - it.cb)) } }
+        LabeledSlider("Unten", xf.cb, 0f..0.9f, "%.0f%%".format(xf.cb * 100)) { v -> vm.setXf(k, id) { it.copy(cb = v.coerceAtMost(0.9f - it.ct)) } }
     }
 }
 
@@ -768,7 +838,11 @@ private fun OverlayVideos(vm: EditorViewModel) {
                             pl.place((v.x * cons.maxWidth - w / 2f).roundToInt(), (v.y * cons.maxHeight - h / 2f).roundToInt())
                         }
                     }
-                    .graphicsLayer { alpha = vm.videoAlpha(v.id) }
+                    .graphicsLayer {
+                        alpha = vm.videoAlpha(v.id)
+                        rotationZ = v.xf.rot
+                        if (v.xf.hasCrop) { clip = true; shape = RectShape(Rect(v.xf.cl * size.width, v.xf.ct * size.height, size.width * (1f - v.xf.cr), size.height * (1f - v.xf.cb))) }
+                    }
             )
         }
     }
@@ -779,7 +853,11 @@ private fun OverlayVideos(vm: EditorViewModel) {
 private fun GapCover(vm: EditorViewModel) {
     val pos = vm.posMs
     val covered = vm.project.clips.any { pos >= it.startMs && pos < it.startMs + it.durMs }
-    if (!covered) Box(Modifier.fillMaxSize().background(Color.Black))
+    if (!covered) Box(Modifier.fillMaxSize().background(Color(0xFF2B2B33)))      // leer: grau in der Vorschau, im Export schwarz
+}
+
+private class RectShape(val rect: Rect) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Rectangle(rect)
 }
 
 private fun dbLabel(db: Float): String = if (db <= -60f) "Aus" else (if (db > 0f) "+" else "") + "%.1f dB".format(db)

@@ -60,6 +60,7 @@ object ProjectStore {
         put("clips", arr(p.clips) {
             JSONObject().put("id", it.id).put("uri", it.uri).put("src", it.srcDurMs).put("in", it.inMs).put("out", it.outMs)
                 .put("start", it.startMs).put("aspect", it.aspect.toDouble()).put("hasAudio", it.hasAudio).put("gain", it.gainDb.toDouble()).put("fin", it.fadeInMs).put("fout", it.fadeOutMs)
+                .put("cx", it.x.toDouble()).put("cy", it.y.toDouble()).put("sc", it.sc.toDouble()).also { o -> xfPut(o, it.xf) }
         })
         put("texts", arr(p.texts) {
             JSONObject().put("id", it.id).put("text", it.text).put("s", it.startMs).put("d", it.durMs)
@@ -67,13 +68,13 @@ object ProjectStore {
         })
         put("images", arr(p.images) {
             JSONObject().put("id", it.id).put("uri", it.uri).put("s", it.startMs).put("d", it.durMs)
-                .put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("scale", it.scale.toDouble()).put("lane", it.lane)
+                .put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("scale", it.scale.toDouble()).put("lane", it.lane).also { o -> xfPut(o, it.xf) }
         })
         put("videos", arr(p.videos) {
             JSONObject().put("id", it.id).put("uri", it.uri).put("src", it.srcDurMs).put("aspect", it.aspect.toDouble())
                 .put("s", it.startMs).put("in", it.inMs).put("d", it.durMs).put("x", it.x.toDouble()).put("y", it.y.toDouble())
                 .put("scale", it.scale.toDouble()).put("track", it.track).put("fade", it.fadeMs)
-                .put("muted", it.muted).put("hasAudio", it.hasAudio).put("gain", it.gainDb.toDouble())
+                .put("muted", it.muted).put("hasAudio", it.hasAudio).put("gain", it.gainDb.toDouble()).also { o -> xfPut(o, it.xf) }
         })
         put("audios", arr(p.audios) {
             JSONObject().put("id", it.id).put("uri", it.uri).put("name", it.name).put("src", it.srcDurMs)
@@ -82,6 +83,9 @@ object ProjectStore {
         put("subs", arr(p.subs) { subToJson(it) })
         put("subsOrig", arr(p.subsOrig) { subToJson(it) })
     }
+
+    private fun xfPut(o: JSONObject, f: Xf) { o.put("rot", f.rot.toDouble()).put("cl", f.cl.toDouble()).put("ct", f.ct.toDouble()).put("cr", f.cr.toDouble()).put("cb", f.cb.toDouble()) }
+    private fun xfGet(o: JSONObject) = Xf(o.optDouble("rot", 0.0).toFloat(), o.optDouble("cl", 0.0).toFloat(), o.optDouble("ct", 0.0).toFloat(), o.optDouble("cr", 0.0).toFloat(), o.optDouble("cb", 0.0).toFloat())
 
     private fun subToJson(s: Subtitle): JSONObject = JSONObject().put("id", s.id).put("s", s.startMs).put("e", s.endMs).put("text", s.text)
         .put("words", arr(s.words) { JSONObject().put("t", it.text).put("s", it.startMs).put("e", it.endMs) })
@@ -102,7 +106,8 @@ object ProjectStore {
                     val s = if (it.has("start")) it.getLong("start") else acc
                     acc = s + dur
                     Clip(it.getLong("id"), it.getString("uri"), it.getLong("src"), it.getLong("in"), it.getLong("out"),
-                        s, it.optDouble("aspect", 0.5625).toFloat(), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat(), it.optLong("fin", 0), it.optLong("fout", 0))
+                        s, it.optDouble("aspect", 0.5625).toFloat(), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat(), it.optLong("fin", 0), it.optLong("fout", 0),
+                        it.optDouble("cx", 0.5).toFloat(), it.optDouble("cy", 0.5).toFloat(), it.optDouble("sc", 1.0).toFloat(), xfGet(it))
                 }
             },
             texts = list(j.optJSONArray("texts")) {
@@ -111,12 +116,12 @@ object ProjectStore {
             },
             images = list(j.optJSONArray("images")) {
                 ImageItem(it.getLong("id"), it.getString("uri"), it.getLong("s"), it.getLong("d"),
-                    it.getDouble("x").toFloat(), it.getDouble("y").toFloat(), it.getDouble("scale").toFloat(), it.optInt("lane", 0))
+                    it.getDouble("x").toFloat(), it.getDouble("y").toFloat(), it.getDouble("scale").toFloat(), it.optInt("lane", 0), xfGet(it))
             },
             videos = list(j.optJSONArray("videos")) {
                 VideoItem(it.getLong("id"), it.getString("uri"), it.getLong("src"), it.getDouble("aspect").toFloat(),
                     it.getLong("s"), it.getLong("in"), it.getLong("d"), it.getDouble("x").toFloat(), it.getDouble("y").toFloat(),
-                    it.getDouble("scale").toFloat(), it.getInt("track"), it.getLong("fade"), it.getBoolean("muted"), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat())
+                    it.getDouble("scale").toFloat(), it.getInt("track"), it.getLong("fade"), it.getBoolean("muted"), it.optBoolean("hasAudio", true), it.optDouble("gain", 0.0).toFloat(), xfGet(it))
             },
             audios = list(j.optJSONArray("audios")) {
                 AudioItem(it.getLong("id"), it.getString("uri"), it.getString("name"), it.getLong("src"), it.getLong("s"), it.getLong("in"), it.getLong("d"), it.optInt("lane", 0), it.optDouble("gain", 0.0).toFloat(), it.optLong("fin", 0), it.optLong("fout", 0))
